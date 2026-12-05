@@ -146,11 +146,11 @@ int iptv_list_find(const char *needle, int from, int dir) {
 static int num(const char *key, int def, int lo, int hi) { int v = atoi(store_get(key, "")); if (!store_get(key, "")[0]) v = def; return v < lo ? lo : v > hi ? hi : v; }
 int iptv_comment_on(void) { return !strcmp(store_get("commOn", "false"), "true") && store_get("commUrl", "")[0]; }
 int iptv_comment_state(void) { return iptv_comment_on() ? iptv_plat_comment_state() : 0; }
-int iptv_comment_shift(void) { return num("commShift", 0, 0, 60000); }
+int iptv_comment_shift(void) { return num("commShift", 0, 0, 120000); }
 void iptv_comment_apply(void) {
   iptv_plat_comment_set(iptv_comment_on() ? store_get("commUrl", "") : "", iptv_comment_shift(), num("commOrig", 15, 0, 100), num("commVol", 100, 0, 100)); }
 void iptv_comment_toggle(void) { store_set("commOn", iptv_comment_on() ? "false" : "true"); iptv_comment_apply(); }
-void iptv_comment_set_shift(int ms) { char b[16]; if (ms < 0) ms = 0; if (ms > 60000) ms = 60000; snprintf(b, sizeof b, "%d", ms); store_set("commShift", b); iptv_plat_comment_delay(ms); }
+void iptv_comment_set_shift(int ms) { char b[16]; if (ms < 0) ms = 0; if (ms > 120000) ms = 120000; snprintf(b, sizeof b, "%d", ms); store_set("commShift", b); iptv_plat_comment_delay(ms); }
 int iptv_comment_selected(void) { const char *u = store_get("commUrl", ""); if (!u[0]) return -1; for (int i = 0; i < LST.n; i++) if (!strcmp(LST.url[i], u)) return i; return -1; }
 void iptv_comment_choose(int i) {
   if (i < 0 || i >= LST.n) { store_set("commOn", "false"); iptv_comment_apply(); return; }
