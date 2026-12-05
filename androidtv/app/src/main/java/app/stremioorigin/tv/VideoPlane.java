@@ -439,6 +439,7 @@ public final class VideoPlane {
     /* the commentary: its stream ("" = off), the time shift (ms), the channel's own volume and the commentary's (%) */
     public static void commentSet(String url, int delayMs, int origPct, int commPct) { Commentary.set(url, delayMs, origPct, commPct); }
     public static void commentDelay(int ms) { Commentary.setDelay(ms); }
+    public static void commentLive(int on) { Commentary.onLive(on != 0); }
     public static int commentState() { return Commentary.state(); }
     public static void commentAttach(boolean live) { Commentary.onAdopt(live); }   /* a preview taken over by the player as it plays: no load, so the commentary is told here */
     public static int commentBuf() { return Commentary.bufferedMs(); }              /* RAM panel: seconds the commentary player holds ahead (ms) */

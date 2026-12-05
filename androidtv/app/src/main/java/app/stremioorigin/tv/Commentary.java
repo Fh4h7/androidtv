@@ -44,6 +44,7 @@ final class Commentary {
     private static String cleanUrl = "", hdrUa = ""; private static java.util.Map<String, String> hdrs = new java.util.HashMap<>();
     private static int attempt, gen;
     private static volatile int bufMs; private static volatile long readyAt; private static boolean polling;
+    private static volatile boolean lastFull;   /* the last load was a film-style full-screen one (a preview or trailer is not) */
     private static boolean wanted;   /* a live channel is open and the commentary should be playing with it */
 
     private static void run(Runnable r) { if (Looper.myLooper() == Looper.getMainLooper()) r.run(); else ui.post(r); }
@@ -80,8 +81,16 @@ final class Commentary {
 
     /* the channel's own player was loaded: a live one opened full screen starts the commentary with it, anything else ends it */
     static void onVideoLoad(boolean live, boolean fullScreen) {
+        lastFull = fullScreen;
         wanted = live && fullScreen && !url.isEmpty();
         if (wanted) begin(); else stop();
+    }
+    /* the source was marked live AFTER its load (video_set_live comes after video_load, so the load itself said "not live") */
+    static void onLive(boolean live) {
+        run(() -> {
+            wanted = live && lastFull && !url.isEmpty();
+            if (wanted) { if (state == 0 || state == 3) begin(); } else stop();
+        });
     }
     static void onVideoUnload() { wanted = false; stop(); }
 
