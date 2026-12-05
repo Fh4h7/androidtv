@@ -33,6 +33,7 @@ jdk_major() {
 }
 JDK=""
 for c in \
+  "/usr/lib/jvm/java-17-openjdk-amd64" \
   "$(brew --prefix openjdk 2>/dev/null || true)/libexec/openjdk.jdk/Contents/Home" \
   "$(brew --prefix openjdk@17 2>/dev/null || true)/libexec/openjdk.jdk/Contents/Home" \
   "$(/usr/libexec/java_home -v 23 2>/dev/null || true)" \
@@ -76,11 +77,11 @@ done
 
 # Every library loads on Android 5 (API 21/22): nothing it needs may be missing from that system's own libraries
 # (kept in the private build folder, pulled once from an Android 5.1 image: android/api22/lib, lib64)
-OLD="$TOOLS/api22"; NM="$ANDROID_HOME/ndk/27.2.12479018/toolchains/llvm/prebuilt/darwin-x86_64/bin"
+OLD="$TOOLS/api22"; NM="$ANDROID_HOME/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin"
 if [ -d "$OLD" ]; then
   for ABI in arm64-v8a armeabi-v7a; do
     sys="$OLD/$([ $ABI = arm64-v8a ] && echo lib64 || echo lib)"
-    ls "$sys"/*.so >/dev/null 2>&1 || sys="$ANDROID_HOME/ndk/27.2.12479018/toolchains/llvm/prebuilt/darwin-x86_64/sysroot/usr/lib/$([ $ABI = arm64-v8a ] && echo aarch64-linux-android || echo arm-linux-androideabi)/21"   # (no system copy: the NDK's own Android 5.0 (API 21) libraries, what that system offers)
+    ls "$sys"/*.so >/dev/null 2>&1 || sys="$ANDROID_HOME/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/$([ $ABI = arm64-v8a ] && echo aarch64-linux-android || echo arm-linux-androideabi)/21"   # (no system copy: the NDK's own Android 5.0 (API 21) libraries, what that system offers)
     ls "$sys"/*.so >/dev/null 2>&1 || { echo "error: no Android 5 reference for $ABI" >&2; exit 1; }
     # (|| true below: the NDK keeps a text file named libc++.so beside its libraries)
     defs=$(mktemp); for f in "$sys"/*.so "$JNI/$ABI"/*.so; do "$NM/llvm-nm" -D --defined-only --format=just-symbols "$f" 2>/dev/null || true; done | sed 's/@.*//' | sort -u > "$defs"

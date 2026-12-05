@@ -18,6 +18,8 @@ int  iptv_configured(void);                     /* a server, a user name and a p
 void iptv_boot(void);                           /* at start: the addon for the kept account is started and its entry installed */
 void iptv_connect(const char *server, const char *user, const char *pass, int hideAdult);   /* checks the account (a thread); on success keeps it and installs the addon */
 int  iptv_connect_state(char *why, size_t cap); /* 0 not started, 1 checking, 2 done (the account is kept), -1 failed (why) */
+int  iptv_channels_ready(void);                 /* the account's addon is in: how many categories it offers (0: not yet, or none) */
+const char *iptv_last_error(void);              /* why the addon is not in ("" when it is, or not asked yet) */
 void iptv_forget(void);                         /* the account and its addon removed */
 void iptv_merge(cJSON *addons);                 /* adds the account's addon entry to a list of addons (the list is changed); a no-op without one */
 
@@ -35,6 +37,10 @@ void iptv_comment_apply(void);                  /* the kept settings handed to t
 void iptv_comment_toggle(void);
 int  iptv_comment_shift(void);                  /* the time shift now, ms */
 void iptv_comment_set_shift(int ms);            /* kept and applied at once (0 to 60 000) */
+int  iptv_comment_selected(void);              /* the list entry now chosen (by its address), -1 none */
+void iptv_comment_choose(int i);                /* entry i is the commentary, switched on; -1: off */
+int  iptv_comment_muted(void);                  /* the channel's own sound is off while a commentary plays */
+void iptv_comment_mute_toggle(void);
 void iptv_comment_nudge(int deltaMs);           /* the shift moved by deltaMs; a toast says where it is */
 
 /* ---- the platform (Android TV: iptv_atv.c; elsewhere these do nothing) ---- */

@@ -46,5 +46,21 @@
   "This is not an Xtream server": "هذا ليس سيرفر Xtream",
   "No connection to the server": "لا يوجد اتصال بالسيرفر",
   "No connection": "لا يوجد اتصال",
-  "No streams found in this list": "لا توجد بثوث في هذه القائمة"
+  "No streams found in this list": "لا توجد بثوث في هذه القائمة",
+  "Keyboard": "لوحة المفاتيح",
+  "System keyboard": "كيبورد النظام",
+  "App keyboard": "كيبورد التطبيق",
+  "categories": "قسمًا",
+  "The server did not give its channel list": "السيرفر لم يعطِ قائمة القنوات",
+  "The account has no live channels": "الحساب لا يحتوي قنوات مباشرة",
+  "The channels are in the Live TV row on Home": "القنوات في صف Live TV في الرئيسية",
+  "Commentary delay": "تأخير التعليق",
+  "s": "ث",
+  "Channel sound: on": "صوت القناة: يعمل",
+  "Channel sound: off": "صوت القناة: مكتوم",
+  "Reset": "تصفير",
+  "Close": "إغلاق",
+  "Commentary off": "بدون تعليق",
+  "No commentary list yet": "لا توجد قائمة تعليق بعد",
+  "Add its address in Settings, IPTV and commentary": "أضف رابطها من الإعدادات، IPTV والتعليق"
 }

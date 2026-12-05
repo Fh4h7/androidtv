@@ -13,7 +13,7 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 ORIGIN_BUILD="${ORIGIN_BUILD:-$HOME/origin-build}"
 OBREAL="$(cd "$ORIGIN_BUILD" 2>/dev/null && pwd -P || echo "$ORIGIN_BUILD")"
 W="$OBREAL/ffmpeg"; VERSION=7.1.1; SRC="$W/ffmpeg-$VERSION"
-NDK="$OBREAL/android/sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/darwin-x86_64/bin"
+NDK="$OBREAL/android/sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin"
 [ -f "$SRC/configure" ] || { echo "no FFmpeg source at $SRC"; exit 1; }
 ABIS=("$@"); [ ${#ABIS[@]} -eq 0 ] && ABIS=(arm64-v8a armeabi-v7a)
 PM="-ffile-prefix-map=$HOME=/src -ffile-prefix-map=$ORIGIN_BUILD=/build -ffile-prefix-map=$OBREAL=/build -ffile-prefix-map=$ROOT=/app"   # (no build-machine paths; the last map that fits is used)

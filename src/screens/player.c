@@ -1320,6 +1320,7 @@ static void build_btns(void) {
   if (P.isTrailer) { if (trSubsN) B("cc", "p_subs", T("Subtitles"), 0); } /* a trailer's captions: one press on, one off */
   else if (!live_title()) B("subs", "p_subs", T("Subtitles"), 0); /* (a live channel: none to choose) */
   if (!P.isTrailer) B("aud", "p_aud", T("Audio"), 0);
+  if (live_title() && (store_get("commList", "")[0] || iptv_configured())) B("comm", "p_aud", T("Commentary"), 0); /* (a live channel: a commentary over it) */
   if (!P.isTrailer && !live_title()) B("spd", "", T("Speed"), 0); /* (its face: the speed, as a number) */
   const char *am = !strcmp(P.aspect, "fill") ? "Fill the screen" : !strcmp(P.aspect, "zoom") ? "Zoom" : "Original"; B("asp", "p_asp", T(am), 0);
   #undef B
@@ -1993,6 +1994,29 @@ static void live_card_draw(void);
    second each), the delay between them, play / pause and Done; the picture and the lines stay in view, so a change is
    seen at once. Back or Done closes it (mode 4) ---- */
 #define DLY_STEP 0.25
+/* ---- the commentary card: the Arabic (or any) commentary over this channel, set while watching. A tall card at the side:
+   the time shift large, the steps (-5 -1 -1/2 +1/2 +1 +5 s), the channel's own sound on / off, reset, close, and the list of
+   commentary streams to pick from. The picture stays in view, so the shift is heard and seen at once. Back closes it. ---- */
+static struct { int open, zone, c, row, top; double t0, t1; } CM; /* zone 0 the steps, 1 the keys, 2 the list; row 0 is "off", entry i is row i + 1 */
+static void cm_draw(void);
+static void cm_open(void) {
+  close_tray(); P.osd = 0; CM.open = 1; CM.zone = 0; CM.c = 3; CM.t0 = now_(); int s = iptv_comment_selected(); CM.row = s >= 0 ? s + 1 : 0; CM.top = 0;
+  if (!iptv_list_n() && store_get("commList", "")[0]) iptv_list_load(store_get("commList", "")); }
+static void cm_close(void) { CM.open = 0; CM.t1 = now_(); }
+static const int CM_STEP[6] = { -5000, -1000, -500, 500, 1000, 5000 };
+static void cm_ok(void) {
+  if (CM.zone == 0) iptv_comment_set_shift(iptv_comment_shift() + CM_STEP[CM.c]);
+  else if (CM.zone == 1) { if (CM.c == 0) iptv_comment_mute_toggle(); else if (CM.c == 1) iptv_comment_set_shift(0); else cm_close(); }
+  else iptv_comment_choose(CM.row - 1); }
+static void cm_key(int k) {
+  int n = iptv_list_n() + 1;
+  if (k == K_BACK) { cm_close(); return; }
+  if (k == K_LEFT || k == K_RIGHT) { int d = k == K_RIGHT ? 1 : -1, mx = CM.zone == 0 ? 5 : 2;
+    if (CM.zone == 2) nudge_start(&P.nudge, k); else if (CM.c + d < 0 || CM.c + d > mx) nudge_start(&P.nudge, k); else CM.c += d; }
+  else if (k == K_UP) { if (CM.zone == 2) { if (CM.row > 0) CM.row--; else { CM.zone = 1; if (CM.c > 2) CM.c = 2; } } else if (CM.zone == 1) CM.zone = 0; else nudge_start(&P.nudge, k); }
+  else if (k == K_DOWN) { if (CM.zone == 0) { CM.zone = 1; if (CM.c > 2) CM.c = 2; } else if (CM.zone == 1) { CM.zone = 2; } else if (CM.row < n - 1) CM.row++; else nudge_start(&P.nudge, k); }
+  else if (k == K_OK) cm_ok();
+}
 static void dly_open(void) { close_tray(); P.osd = 0; P.mode = 4; P.dlyF = 0; mo_set(&P.dlyR, 0); mo_to(&P.dlyA, 1, .28f, C_OUT, 0); }
 static void dly_close(void) { P.mode = 0; mo_to(&P.dlyA, 0, .2f, C_EASE, 0); }
 static void dly_change(double d) { double v = P.subDelay + d; v = floor(v / DLY_STEP + 0.5) * DLY_STEP; if (v > 120) v = 120; if (v < -120) v = -120; P.subDelay = fabs(v) < 1e-6 ? 0 : v; P.dlyAt = now_(); fprintf(stderr, "[subs] delay %+.2f s\n", P.subDelay); }
@@ -2030,6 +2054,7 @@ static void hub_from_player(void) { close_tray(); P.osd = 0; P.mode = 6; hub_ope
 static void act(const char *id) {
   if (!strcmp(id, "pp")) toggle(); else if (!strcmp(id, "beg")) from_start(); else if (!strcmp(id, "asp")) next_aspect(); else if (!strcmp(id, "spd")) next_speed(); else if (!strcmp(id, "nxt")) next_auto(); else if (!strcmp(id, "cc")) cc_toggle();
   else if (!strcmp(id, "chn")) { hub_from_player(); return; }
+  else if (!strcmp(id, "comm")) { cm_open(); return; }
   else open_tray(!strcmp(id, "eps") ? 1 : !strcmp(id, "src") ? 2 : !strcmp(id, "aud") ? 3 : 4);
   arm_hide();
 }
@@ -2064,6 +2089,7 @@ void player_key(int k, int down) {
   if (k == K_PLAYPAUSE) { toggle(); show_osd(1); return; }
   if (k == K_STOP || k == K_EXIT) { close_player(0, 0); return; }
   if (k == K_REW) { seek_by(-1); return; } if (k == K_FF) { seek_by(1); return; }
+  if (CM.open) { cm_key(k); return; }
   if (k == K_BACK) { back(); return; }
   if (P.mode == 2) { tray_key(k); return; }
   if (P.mode == 4) { dly_key(k); return; }
@@ -2083,7 +2109,7 @@ void player_key(int k, int down) {
   if (k == K_YELLOW && live_title() && live_catalogs() > 0 && P.mode != 6 && P.mode != 2) { hub_from_player(); return; } /* the yellow key: the channels over the picture */
   if (P.mode == 6) { if (k == K_CH_UP || k == K_CH_DOWN) { live_zap(k == K_CH_UP ? 1 : -1); return; } hub_key(k); if (!hub_on()) P.mode = 0; return; } /* the hub has the keys */
   if (P.mode == 0 && live_title() && P.seekT < 0) { /* the commentary (core/iptv.c): Left / Right move its time shift, Red / Green a little, Blue switches it */
-    if (k == K_BLUE) { if (store_get("commUrl", "")[0]) { iptv_comment_toggle(); toast(iptv_comment_on() ? T("Commentary on") : T("Commentary off"), 1400, "commshift"); } else toast(T("Pick a commentary stream first (Settings > Addons > IPTV)"), 2600, NULL); return; }
+    if (k == K_BLUE) { cm_open(); return; }
     if (iptv_comment_on()) {
       if (k == K_LEFT || k == K_RIGHT) { iptv_comment_nudge(k == K_RIGHT ? 500 : -500); return; }
       if (k == K_RED || k == K_GREEN) { iptv_comment_nudge(k == K_GREEN ? 100 : -100); return; } } }
@@ -3358,7 +3384,7 @@ static void draw_osd(void) {
         x -= 16; } }
     if (pr->k == 3) { float top = PG.card ? PG.prY[0] : H - pb - ui_pill_height(1); marks_capsule(W - rm, top - 16); } /* the marks over the buttons (or the next-up card), right edges in line */
     gfx_offset_pop(); gfx_opacity_pop(); }
-  dly_draw(); pos_draw(); if (P.mode != 6) live_card_draw(); if (hub_player_mode()) hub_draw(); /* (the hub opened from Home is the page's: never drawn again over the picture) */ lglass_light(0);
+  dly_draw(); pos_draw(); cm_draw(); if (P.mode != 6) live_card_draw(); if (hub_player_mode()) hub_draw(); /* (the hub opened from Home is the page's: never drawn again over the picture) */ lglass_light(0);
 }
 /* a credits button as the phone draws it: the one with the focus solid white with dark words, the other glass; the
    countdown's accent fills it from its left; OK presses it a little */
@@ -4038,5 +4064,37 @@ static void dly_draw(void) {
     text_draw(v, vx + VW / 2, cy - 30 - lift, 40, 800, WHITE_A(255), -0.4f, 0, ALIGN_CENTER);
     const char *m = P.subDelay > 0 ? T("Subtitles later") : P.subDelay < 0 ? T("Subtitles earlier") : T("Subtitle delay");
     text_draw(m, vx + VW / 2, cy + 18, 20, 600, WHITE_A(160), 0.3f, VW, ALIGN_CENTER); }
+  gfx_offset_pop(); gfx_opacity_pop();
+}
+
+static void cm_btn(float x, float y, float w, float h, const char *t, int focus, int px) {
+  if (focus) lglass_accent(x, y, w, h, 22, 1); else gfx_rrect(x, y, w, h, 22, WHITE_A(22));
+  text_draw(t, x + w / 2, y + h / 2 - text_line_height(px) / 2.0f, px, 700, focus ? ACC_FG : WHITE_A(240), 0, w - 16, ALIGN_CENTER); }
+static void cm_draw(void) {
+  float a; { double t = now_(); if (CM.open) { a = (float)((t - CM.t0) / 0.25); a = ease_apply(EASE_OUT, a > 1 ? 1 : a); } else { a = 1 - (float)((t - CM.t1) / 0.2); if (a < 0) a = 0; } }
+  if (a <= 0.004f) return;
+  if (!iptv_list_n()) iptv_list_state(NULL, 0); /* (the list still on its way: taken in when it is here) */
+  int rtl = app_rtl(); const float W = 780, H = SB_H - 120, Y = 60, GAP = 12; float X = rtl ? SB_W - 60 - W : 60, off = (rtl ? 1 : -1) * 40 * (1 - a);
+  gfx_opacity_push(a); gfx_offset_push(off + nudge_x(&P.nudge), 0);
+  gfx_shadow(X, Y + 14, W, H, 30, 40, BLACK_A(110)); gfx_rrect(X, Y, W, H, 30, RGBA(18, 16, 28, 232)); gfx_rrect_v(X, Y, W, H, 30, WHITE_A(18), WHITE_A(4)); gfx_ring(X, Y, W, H, 30, 1, WHITE_A(36));
+  float px = X + 32, pw = W - 64, y = Y + 26;
+  text_draw(T("Commentary"), X + W / 2, y, 30, 700, WHITE_A(235), 0, pw, ALIGN_CENTER); y += 48;
+  { int ms = iptv_comment_shift(); char v[32]; snprintf(v, sizeof v, "%d.%d %s", ms / 1000, (ms % 1000) / 100, T("s")); text_draw(v, X + W / 2, y, 56, 800, WHITE_A(255), -0.4f, pw, ALIGN_CENTER); y += 68;
+    text_draw(T("Commentary delay"), X + W / 2, y, 22, 600, WHITE_A(160), 0.3f, pw, ALIGN_CENTER); y += 40; }
+  { static const char *L[6] = { "\xe2\x88\x92" "5", "\xe2\x88\x92" "1", "\xe2\x88\x92\xc2\xbd", "+\xc2\xbd", "+1", "+5" }; float bw = (pw - GAP * 5) / 6, bh = 76;
+    for (int i = 0; i < 6; i++) cm_btn(px + i * (bw + GAP), y, bw, bh, L[i], CM.open && CM.zone == 0 && CM.c == i, 30); y += bh + GAP; }
+  { float bh = 72, w0 = (pw - GAP * 2) * 0.46f, w1 = (pw - GAP * 2) * 0.27f;
+    cm_btn(px, y, w0, bh, iptv_comment_muted() ? T("Channel sound: off") : T("Channel sound: on"), CM.open && CM.zone == 1 && CM.c == 0, 24);
+    cm_btn(px + w0 + GAP, y, w1, bh, T("Reset"), CM.open && CM.zone == 1 && CM.c == 1, 24);
+    cm_btn(px + w0 + w1 + 2 * GAP, y, w1, bh, T("Close"), CM.open && CM.zone == 1 && CM.c == 2, 24); y += bh + 22; }
+  gfx_rect(px, y, pw, 1.5f, WHITE_A(40)); y += 16;
+  { int n = iptv_list_n() + 1, cur = iptv_comment_on() ? iptv_comment_selected() + 1 : 0; float rh = 74, rg = 8; int vis = (int)((Y + H - 24 - y) / (rh + rg)); if (vis < 1) vis = 1;
+    if (CM.row < CM.top) CM.top = CM.row; if (CM.row >= CM.top + vis) CM.top = CM.row - vis + 1; if (CM.top < 0) CM.top = 0;
+    if (n == 1) { text_draw(T("No commentary list yet"), X + W / 2, y + 4, 26, 600, WHITE_A(200), 0, pw, ALIGN_CENTER); text_draw(T("Add its address in Settings, IPTV and commentary"), X + W / 2, y + 44, 22, 400, WHITE_A(140), 0, pw, ALIGN_CENTER); y += 90; }
+    for (int i = CM.top; i < n && i < CM.top + vis; i++) { int foc = CM.open && CM.zone == 2 && CM.row == i, on = i == cur; const char *nm = i == 0 ? T("Commentary off") : iptv_list_name(i - 1);
+      if (foc) lglass_accent(px, y, pw, rh, 22, 1); else gfx_rrect(px, y, pw, rh, 22, WHITE_A(on ? 36 : 18));
+      if (on) gfx_rrect(rtl ? px + pw - 38 : px + 24, y + rh / 2 - 7, 14, 14, 7, foc ? ACC_FG : (ACC | 0xff000000u));
+      text_draw(nm, rtl ? px + pw - 64 : px + 64, y + rh / 2 - text_line_height(28) / 2.0f, 28, on ? 700 : 500, foc ? ACC_FG : WHITE_A(240), 0, pw - 90, rtl ? ALIGN_RIGHT : ALIGN_LEFT);
+      y += rh + rg; } }
   gfx_offset_pop(); gfx_opacity_pop();
 }
