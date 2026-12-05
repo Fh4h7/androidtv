@@ -43,6 +43,7 @@ final class Commentary {
     private static final String UA_A = "IPTVSmartersPro", UA_B = "VLC/3.0.20 LibVLC/3.0.20";   /* (many panels refuse an unknown agent) */
     private static String cleanUrl = "", hdrUa = ""; private static java.util.Map<String, String> hdrs = new java.util.HashMap<>();
     private static int attempt, gen;
+    private static volatile int bufMs; private static volatile long readyAt; private static boolean polling;
     private static boolean wanted;   /* a live channel is open and the commentary should be playing with it */
 
     private static void run(Runnable r) { if (Looper.myLooper() == Looper.getMainLooper()) r.run(); else ui.post(r); }
@@ -50,6 +51,22 @@ final class Commentary {
     /* the channel's own volume factor while the commentary plays (1 when it does not) */
     static float origScale() { return wanted && (state == 1 || state == 2) ? origPct / 100f : 1f; }
     static int state() { return state; }
+
+    /* the RAM panel (read from the native side, any thread): what the commentary player holds ahead, what the time shift
+       holds now (it fills as the sound plays, up to the shift), and the most it can hold (the shift) */
+    static int bufferedMs() { return bufMs; }
+    static int filledMs() { long t = readyAt; return t == 0 ? 0 : (int) Math.max(0, Math.min((long) delayMs, android.os.SystemClock.elapsedRealtime() - t)); }
+    static int targetMs() { return delayMs; }
+    private static final Runnable poll = new Runnable() { @Override public void run() {
+        if (ap == null) { bufMs = 0; polling = false; return; }
+        bufMs = state == 0 ? 0 : (int) Math.max(0L, Math.min((long) Integer.MAX_VALUE, ap.getTotalBufferedDuration()));
+        ui.postDelayed(this, 500); } };
+
+    /* a preview taken over by the player as it plays: no load, so the commentary is told here */
+    static void onAdopt(boolean live) {
+        wanted = live && !url.isEmpty();
+        if (wanted) begin(); else stop();
+    }
     static String error() { return error; }
 
     /* what the viewer set (Settings, or the player's keys): the stream ("" = off), the time shift, the two volumes */
@@ -83,8 +100,9 @@ final class Commentary {
         /* no audio focus of its own: the channel's player holds it (a second holder would make each pause the other) */
         ap.setAudioAttributes(new androidx.media3.common.AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_SPEECH).build(), false);
         ap.setVolume(commPct / 100f);
+        if (!polling) { polling = true; ui.post(poll); }
         ap.addListener(new Player.Listener() {
-            @Override public void onPlaybackStateChanged(int s) { if (s == Player.STATE_READY && state != 3) { state = 2; VideoPlane.applyVolume(); } }
+            @Override public void onPlaybackStateChanged(int s) { if (s == Player.STATE_READY && state != 3) { state = 2; if (readyAt == 0) readyAt = android.os.SystemClock.elapsedRealtime(); VideoPlane.applyVolume(); } }
             @Override public void onPlayerError(PlaybackException e) {
                 String why = e.getErrorCodeName(); Throwable c = e.getCause();
                 while (c != null && !(c instanceof HttpDataSource.InvalidResponseCodeException)) c = c.getCause();
@@ -119,13 +137,13 @@ final class Commentary {
     private static void begin() {
         run(() -> {
             if (url.isEmpty()) return; ensure(); if (ap == null) return;
-            gen++; attempt = 0; parseUrl();
+            gen++; attempt = 0; readyAt = 0; parseUrl();
             error = ""; state = 1; MainActivity.log("[commentary] start (shift " + delayMs + " ms, channel at " + origPct + " %)");
             startPlay();
         });
     }
     private static void stop() {
-        state = 0; error = ""; gen++;
+        state = 0; error = ""; gen++; readyAt = 0;
         run(() -> { if (ap != null) { ap.stop(); ap.clearMediaItems(); } VideoPlane.applyVolume(); });
     }
     static void pause() { run(() -> { if (ap != null && state != 0) ap.pause(); }); }
