@@ -49,6 +49,7 @@ void sb_sync_soon(int force);          /* pull if the last one was a while ago (
 unsigned sb_lib_sync_age(void);        /* ms since the last library pull began (huge when none yet) */
 cJSON *sb_addons(void);                /* the installed addon list (array), including those off on this TV */
 int  sb_addon_on(const cJSON *addon);  /* not switched off on this TV ("adOn_<key>") */
+void sb_addons_changed(void);               /* the stored addon list was changed from outside (core/iptv.c): its number is made again */
 unsigned sb_addons_sig(void);                /* the addons on now for the profile in use, as one number (a switch: the rows that depend on them made again) */
 void sb_addon_key(const cJSON *addon, char *out, size_t cap);  /* its manifest id, or its URL */
 

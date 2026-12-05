@@ -1,3 +1,4 @@
+#include "screens/iptv.h"
 #include "core/taste.h"
 /* Settings: one grid 1600 wide, the categories as plain rows on the left (grouped by task, Log out on its own at
    the end), the focused category's settings on a see-through panel beside them; one accent highlight glides from
@@ -140,6 +141,7 @@ static void set_act(Setting *s, const char *k, const char *lb, const char *ds) {
 /* a switch per addon: on or off for the profile in use (core/stremio.c sb_addon_on) */
 static int addon_opts(void) {
   int n = 0; cJSON *l = sb_addons(); const cJSON *a;
+  set_act(&addonS[n++], "__iptv", "IPTV and commentary", "Xtream account, commentary list, time shift");
   set_act(&addonS[n++], "__sync", "Sync addons now", "Fetch your addon list from your account");
   if (l) cJSON_ArrayForEach(a, l) { const cJSON *m = js_obj(a, "manifest"); const char *nm = js_str(m, "name", ""); if (!*nm || n >= 40) continue;
     char key[160], ak[150]; sb_addon_key(a, ak, sizeof ak); snprintf(key, sizeof key, "adOn_%s", ak);
@@ -605,6 +607,7 @@ static int key(int k) {
       if (!strcmp(op->k, "__pstudio")) { pstudio_open(PSTUDIO_SUBS); return 1; } /* over Settings, on this page's stop; closing: this row again */
       if (!strcmp(op->k, "__homeEdit")) { resumeAt.on = 1; resumeAt.cat = S.cat; resumeAt.idx = S.idx; homeedit_open_home(); return 1; }
       if (!strcmp(op->k, "__traktUnlink")) { scrobble_unlink(); board_invalidate(); trakt_relayout(); toast(T("Trakt is disconnected"), 2000, NULL); return 1; }
+      if (!strcmp(op->k, "__iptv")) { app_go(SCR_IPTV, NULL, 0); return 1; }
       if (!strcmp(op->k, "__sync")) sync_now(); else if (!strcmp(op->k, "__logs")) logcard_show(); else if (!strcmp(op->k, "__guide")) welcome_show_guide();
       else if (!strcmp(op->k, "__support")) { if (welcome_github_url()[0]) { supWant = !supWant; tween_to(&supK, (float)supWant, 0.5f, EASE_IN_OUT); orbs_pulse(supWant ? ORB_RIGHT : ORB_LEFT, 0.6f); } } /* the other code, turned over */ else if (!strcmp(op->k, "__upd")) update_install(); else if (!strcmp(op->k, "__check")) { if (update_state() != UPD_CHECKING) toast(T("Checking for updates…"), 1500, NULL); update_check(1); } else if (!strcmp(op->k, "__discord")) discord_card(); else if (!strcmp(op->k, "__logout")) logout(); return 1; } /* (only Log out signs out: a row with no action of its own does nothing) */
     if (is_switch(op)) { set_val(op, !strcmp(cur_val(op), "true") ? "false" : "true", 0); return 1; } /* a switch: OK flips it */

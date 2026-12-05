@@ -2,6 +2,7 @@
 #include "ui/xline.h"
 #include "screens/login.h"
 #include "screens/splash.h"
+#include "screens/iptv.h"
 #include "core/keys.h"
 #include "core/i18n.h"
 #include "core/net.h"
@@ -21,7 +22,7 @@
 #include "core/hit.h"
 
 static struct {
-  int zone;                 /* 0 email, 1 password, 2 button */
+  int zone;                 /* 0 email, 1 password, 2 button, 3 IPTV login */
   int editing;              /* OK on a field: typing goes in */
   char email[128], pass[128], err[256];
   char code[16], link[256], stat[128]; int qrOk, started, renewing; double pollAt, codeAt; unsigned pollReq;
@@ -89,10 +90,10 @@ static int key(int k) {
     return 1;
   }
   if (k == K_BACK) { app_quit(); return 1; } /* nowhere to go back to: Back closes the app */
-  if ((k == K_DOWN && L.zone == 2) || (k == K_UP && L.zone == 0) || k == K_LEFT || k == K_RIGHT) { nudge_start(&L.nudge, k); return 1; }
-  if (k == K_DOWN) L.zone = L.zone < 2 ? L.zone + 1 : 2;
+  if ((k == K_DOWN && L.zone == 3) || (k == K_UP && L.zone == 0) || k == K_LEFT || k == K_RIGHT) { nudge_start(&L.nudge, k); return 1; }
+  if (k == K_DOWN) L.zone = L.zone < 3 ? L.zone + 1 : 3;
   else if (k == K_UP) L.zone = L.zone > 0 ? L.zone - 1 : 0;
-  else if (k == K_OK) { if (L.zone < 2) { L.editing = 1; if (plat_text_input()) SDL_StartTextInput(); else osk_open(&L.osk); } else do_email(); }
+  else if (k == K_OK) { if (L.zone < 2) { L.editing = 1; if (plat_text_input()) SDL_StartTextInput(); else osk_open(&L.osk); } else if (L.zone == 3) app_go(SCR_IPTV, IPTV_FROM_LOGIN, 0); else do_email(); }
   return 1;
 }
 static void text(const char *s) { if (!L.editing || L.done) return; char *f = L.zone ? L.pass : L.email; if (!strcmp(s, "\b")) { size_t n = strlen(f); while (n && ((unsigned char)f[n - 1] & 0xc0) == 0x80) n--; if (n) n--; f[n] = 0; return; } /* (the TV keyboard's delete: #113) */ if ((unsigned char)s[0] < 0x20) return; if (strlen(f) + strlen(s) < 127) strcat(f, s); }
@@ -143,7 +144,7 @@ static void draw(void) {
   int rtl = app_rtl();
   /* the box: QR half | divider | form half, centred */
   float h2 = text_line_height(40), qrH = h2 + 10 + text_line_height(24) + 26 + 300 + 20 + text_line_height(46) + (L.stat[0] ? 14 + text_line_height(24) : 0);
-  float lin = 18 * 2 + text_line_height(28), fH = h2 + 22 + lin + 16 + lin + 16 + 10 + (16 * 2 + text_line_height(29)) + 16 + 28;
+  float lin = 18 * 2 + text_line_height(28), fH = h2 + 22 + lin + 16 + lin + 16 + 10 + (16 * 2 + text_line_height(29)) + 16 + (16 * 2 + text_line_height(29)) + 16 + 28;
   float qrW = 300, fW = 520; /* the code's half is as wide as its widest line (the web's flex box), then the box is centred */
   { const char *ls[3] = { T("Sign in with your phone"), T("Scan the code with your camera"), L.stat }; const int px[3] = { 40, 24, 24 }, wt[3] = { 700, 400, 400 };
     for (int i = 0; i < 3; i++) { float w = text_width(ls[i], px[i], wt[i], 0); if (w > qrW) qrW = w; } float cw = text_width(L.code, 46, 800, 9) + 9; if (cw > qrW) qrW = cw; }
@@ -182,6 +183,11 @@ static void draw(void) {
       float nx = foc ? nudge_x(&L.nudge) : 0, ny = foc ? nudge_y(&L.nudge) : 0;
       hit_add(bxx, y, bw, bh, zone_focus, NULL, 2, 0);
       lpill(bxx + nx, y + ny, bw, bh, bh / 2, foc, 6);
+      text_draw(lbl, bxx + bw / 2 + nx, y + 16 + ny, 29, 700, WHITE_A(255), 0.2f, 0, ALIGN_CENTER); y += bh + 16; }
+    { int foc = L.zone == 3; const char *lbl = T("IPTV login"); float bw = text_width(lbl, 29, 700, 0.2f) + 92, bh = 16 * 2 + text_line_height(29), bxx = fx + fW / 2 - bw / 2;
+      float nx = foc ? nudge_x(&L.nudge) : 0, ny = foc ? nudge_y(&L.nudge) : 0;
+      hit_add(bxx, y, bw, bh, zone_focus, NULL, 3, 0);
+      lpill(bxx + nx, y + ny, bw, bh, bh / 2, foc, 7);
       text_draw(lbl, bxx + bw / 2 + nx, y + 16 + ny, 29, 700, WHITE_A(255), 0.2f, 0, ALIGN_CENTER); y += bh + 16; }
     if (L.err[0]) text_draw(L.err, rtl ? fx + fW : fx, y, 24, 400,
  RGB(0xff, 0x9a, 0x9a), 0, fW, rtl ? ALIGN_RIGHT : ALIGN_LEFT);

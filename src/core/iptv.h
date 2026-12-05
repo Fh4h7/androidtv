@@ -1,0 +1,52 @@
+/* IPTV and the commentary (this fork's addition).
+   - An Xtream account (server, user name, password) kept on this device. Its channels come in as an addon of type "tv" that
+     the app serves to itself on 127.0.0.1 (androidtv/.../XtreamAddon.java): Live TV, the channel hub, zapping, favourites and
+     failover all work on it unchanged. The addon's entry is merged into the addon list (after every sync too).
+   - A commentary: a stream from the viewer's own M3U list played beside a live channel, the channel's sound turned down, with a
+     time shift (0 to 60 s) so a commentary lines up with a picture that runs behind it.
+   Settings are in the store: iptvServer, iptvUser, iptvPass, iptvHideAdult, commList, commUrl, commName, commOn, commShift (ms),
+   commOrig (the channel's own volume, %), commVol (the commentary's, %). Main thread only. */
+#ifndef SB_IPTV_H
+#define SB_IPTV_H
+#include <stddef.h>
+#include "cJSON.h"
+
+#define IPTV_ADDON_ID "org.iptv.xtream"
+
+/* ---- the account ---- */
+int  iptv_configured(void);                     /* a server, a user name and a password are kept */
+void iptv_boot(void);                           /* at start: the addon for the kept account is started and its entry installed */
+void iptv_connect(const char *server, const char *user, const char *pass, int hideAdult);   /* checks the account (a thread); on success keeps it and installs the addon */
+int  iptv_connect_state(char *why, size_t cap); /* 0 not started, 1 checking, 2 done (the account is kept), -1 failed (why) */
+void iptv_forget(void);                         /* the account and its addon removed */
+void iptv_merge(cJSON *addons);                 /* adds the account's addon entry to a list of addons (the list is changed); a no-op without one */
+
+/* ---- the commentary list (an M3U) ---- */
+void iptv_list_load(const char *url);
+int  iptv_list_state(char *why, size_t cap);    /* 0 not started, 1 loading, 2 loaded, -1 failed (why) */
+int  iptv_list_n(void);
+const char *iptv_list_name(int i), *iptv_list_url(int i), *iptv_list_group(int i);
+int  iptv_list_find(const char *needle, int from, int dir);  /* the next entry (from i, going dir = +1 / -1, wrapping) whose name holds needle, any case; -1 none */
+
+/* ---- the commentary itself ---- */
+int  iptv_comment_on(void);                     /* switched on and a stream chosen */
+int  iptv_comment_state(void);                  /* 0 off, 1 starting, 2 playing, 3 failed */
+void iptv_comment_apply(void);                  /* the kept settings handed to the player */
+void iptv_comment_toggle(void);
+int  iptv_comment_shift(void);                  /* the time shift now, ms */
+void iptv_comment_set_shift(int ms);            /* kept and applied at once (0 to 60 000) */
+void iptv_comment_nudge(int deltaMs);           /* the shift moved by deltaMs; a toast says where it is */
+
+/* ---- the platform (Android TV: iptv_atv.c; elsewhere these do nothing) ---- */
+int   iptv_plat_start(const char *server, const char *user, const char *pass, int hideAdult);  /* the addon's local port, 0 none */
+void  iptv_plat_stop(void);
+int   iptv_plat_port(void);                           /* the addon's local port now, 0 when it is not running */
+void  iptv_plat_login(const char *server, const char *user, const char *pass, int hideAdult);
+int   iptv_plat_login_state(char *why, size_t cap);   /* 0 idle, 1 busy, 2 ok, -1 failed (why) */
+void  iptv_plat_list_load(const char *url);
+int   iptv_plat_list_state(char *why, size_t cap);
+char *iptv_plat_list_lines(void);               /* "name \t address \t group" lines; malloc'd, NULL none */
+void  iptv_plat_comment_set(const char *url, int delayMs, int origPct, int commPct);
+void  iptv_plat_comment_delay(int ms);
+int   iptv_plat_comment_state(void);
+#endif

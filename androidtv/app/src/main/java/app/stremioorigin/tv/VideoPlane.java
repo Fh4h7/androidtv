@@ -60,6 +60,9 @@ public final class VideoPlane {
     public static void setDts(int m) { dtsMode = m; run(() -> { if (player != null && builtDts != dtsMode) { release(); } }); }
 
     private static void run(Runnable r) { if (Looper.myLooper() == Looper.getMainLooper()) r.run(); else ui.post(r); }
+    /* the channel's own volume: the app's level, turned down while a commentary plays over it (Commentary.java) */
+    private static float effVol() { return volTarget / 100f * Commentary.origScale(); }
+    static void applyVolume() { run(() -> { if (player != null) player.setVolume(effVol()); }); }
 
     /* the viewer's colour and brightness (video_atv.c sends them): white and black until then */
     private static int subFg = android.graphics.Color.WHITE, subEdge = android.graphics.Color.BLACK;
@@ -272,23 +275,24 @@ public final class VideoPlane {
             selector.setParameters(pb);
             MediaItem.Builder b = new MediaItem.Builder().setUri(Uri.parse(url));
             if (isLive) b.setLiveConfiguration(new MediaItem.LiveConfiguration.Builder().build());
-            player.setVolume(volTarget / 100f);
+            player.setVolume(effVol());
             if (startMs > 0) player.setMediaItem(b.build(), startMs); else player.setMediaItem(b.build());
             player.setPlayWhenReady(true); player.prepare();
             cues(java.util.Collections.emptyList());
+            Commentary.onVideoLoad(isLive, film);   /* (a live channel open full screen: the commentary starts with it; anything else ends it) */
         });
     }
     public static void unload() {
-        state = 0; hasMedia = 0; firstFrame = 0; changed = 1; MainActivity.keepScreen(false); restoreMode();
+        state = 0; hasMedia = 0; firstFrame = 0; changed = 1; MainActivity.keepScreen(false); restoreMode(); Commentary.onVideoUnload();
         run(() -> { if (player != null) { player.stop(); player.clearMediaItems(); } cues(java.util.Collections.emptyList()); });
     }
-    public static void play() { wantPlay = true; run(() -> { if (player != null) { if (player.getPlaybackState() == Player.STATE_ENDED) player.seekTo(0); player.play(); } }); }
-    public static void pause() { wantPlay = false; run(() -> { if (player != null) player.pause(); }); }
+    public static void play() { wantPlay = true; Commentary.resume(); run(() -> { if (player != null) { if (player.getPlaybackState() == Player.STATE_ENDED) player.seekTo(0); player.play(); } }); }
+    public static void pause() { wantPlay = false; Commentary.pause(); run(() -> { if (player != null) player.pause(); }); }
     public static void seek(final long ms) { seeking = 1; pos = ms; run(() -> { if (player != null) player.seekTo(ms); }); }
     /* the volume, reached over easeMs (the trailer's sound fading in and out) */
     public static void volume(final int pct, final int easeMs) {
         volTarget = Math.max(0, Math.min(100, pct));
-        run(() -> { if (player == null) return; final float from = player.getVolume(), to = volTarget / 100f; final long t0 = android.os.SystemClock.uptimeMillis();
+        run(() -> { if (player == null) return; final float from = player.getVolume(), to = effVol(); final long t0 = android.os.SystemClock.uptimeMillis();
             if (easeMs <= 0) { player.setVolume(to); return; }
             Runnable step = new Runnable() { public void run() { if (player == null) return; float k = Math.min(1f, (android.os.SystemClock.uptimeMillis() - t0) / (float) easeMs);
                 player.setVolume(from + (to - from) * k); if (k < 1f) ui.postDelayed(this, 16); } };
@@ -411,9 +415,26 @@ public final class VideoPlane {
         MainActivity.log("[video] the app is seen again: the film loaded back at " + at / 1000 + " s, paused");
         ensure(); if (player == null) return;
         MediaItem.Builder b = new MediaItem.Builder().setUri(Uri.parse(u)); if (lv) b.setLiveConfiguration(new MediaItem.LiveConfiguration.Builder().build());
-        player.setVolume(volTarget / 100f); if (at > 0 && !lv) player.setMediaItem(b.build(), at); else player.setMediaItem(b.build());
+        player.setVolume(effVol()); if (at > 0 && !lv) player.setMediaItem(b.build(), at); else player.setMediaItem(b.build());
         wantPlay = false; player.setPlayWhenReady(false); player.prepare(); cues(java.util.Collections.emptyList()); }); }
-    static void onPause() { run(() -> { if (player != null && player.isPlaying()) { player.pause(); } }); }
-    static void release() { run(() -> { if (player != null) { player.release(); player = null; }
+    static void onPause() { Commentary.pause(); run(() -> { if (player != null && player.isPlaying()) { player.pause(); } }); }
+    static void release() { Commentary.release(); run(() -> { if (player != null) { player.release(); player = null; }
         ViewGroup root = MainActivity.layout(); if (root != null) { if (box != null) root.removeView(box); if (subs != null) root.removeView(subs); } box = null; view = null; subs = null; }); }
+
+    /* ---- IPTV and the commentary: calls from the native side (iptv.c), any thread ---- */
+    public static int iptvStart(String server, String user, String pass, boolean hideAdult) { return Iptv.start(server, user, pass, hideAdult); }
+    public static int iptvPort() { return Iptv.port(); }
+    public static void iptvStop() { Iptv.stop(); }
+    public static void iptvRefresh() { Iptv.refresh(); }
+    public static void iptvLogin(String server, String user, String pass, boolean hideAdult) { Iptv.login(server, user, pass, hideAdult); }
+    public static String iptvLoginState() { return Iptv.loginState(); }
+    public static String iptvAccount() { return Iptv.account(); }
+    public static void listLoad(String url) { Iptv.loadList(url); }
+    public static String listState() { return Iptv.listState(); }
+    public static String listLines() { return Iptv.listLines(); }
+    /* the commentary: its stream ("" = off), the time shift (ms), the channel's own volume and the commentary's (%) */
+    public static void commentSet(String url, int delayMs, int origPct, int commPct) { Commentary.set(url, delayMs, origPct, commPct); }
+    public static void commentDelay(int ms) { Commentary.setDelay(ms); }
+    public static int commentState() { return Commentary.state(); }
+    public static String commentError() { return Commentary.error(); }
 }

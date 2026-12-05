@@ -1,0 +1,131 @@
+#include "core/iptv.h"
+#include "core/app.h"
+#include "core/i18n.h"
+#include "core/json.h"
+#include "core/net.h"
+#include "core/store.h"
+#include "core/stremio.h"
+#include <ctype.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+/* ---- platform defaults (a platform without IPTV support: nothing happens) ---- */
+__attribute__((weak)) int   iptv_plat_start(const char *s, const char *u, const char *p, int h) { (void)s; (void)u; (void)p; (void)h; return 0; }
+__attribute__((weak)) void  iptv_plat_stop(void) {}
+__attribute__((weak)) int   iptv_plat_port(void) { return 0; }
+__attribute__((weak)) void  iptv_plat_login(const char *s, const char *u, const char *p, int h) { (void)s; (void)u; (void)p; (void)h; }
+__attribute__((weak)) int   iptv_plat_login_state(char *why, size_t cap) { snprintf(why, cap, "%s", "IPTV is not available on this device"); return -1; }
+__attribute__((weak)) void  iptv_plat_list_load(const char *u) { (void)u; }
+__attribute__((weak)) int   iptv_plat_list_state(char *why, size_t cap) { snprintf(why, cap, "%s", "IPTV is not available on this device"); return -1; }
+__attribute__((weak)) char *iptv_plat_list_lines(void) { return NULL; }
+__attribute__((weak)) void  iptv_plat_comment_set(const char *u, int d, int o, int c) { (void)u; (void)d; (void)o; (void)c; }
+__attribute__((weak)) void  iptv_plat_comment_delay(int ms) { (void)ms; }
+__attribute__((weak)) int   iptv_plat_comment_state(void) { return 0; }
+
+/* ---- the account ---- */
+static cJSON *entry;          /* the addon's list entry ({transportUrl, manifest, flags}), once its manifest came in */
+static int connectBusy;       /* a check from the screen is running */
+static int curPort;           /* the addon's local port now */
+static char prevS[200], prevU[100], prevP[100], prevH[8];   /* the account kept before a new one is tried: back if the new one fails */
+static int hide_adult(void) { return strcmp(store_get("iptvHideAdult", "true"), "false") != 0; }
+
+int iptv_configured(void) { return store_get("iptvServer", "")[0] && store_get("iptvUser", "")[0] && store_get("iptvPass", "")[0]; }
+
+/* the entry goes into a list of addons once (the one with the same manifest id is replaced) */
+void iptv_merge(cJSON *addons) {
+  if (!entry || !cJSON_IsArray(addons)) return;
+  for (int i = cJSON_GetArraySize(addons) - 1; i >= 0; i--) { const cJSON *a = cJSON_GetArrayItem(addons, i);
+    if (!strcmp(js_str(js_obj(a, "manifest"), "id", ""), IPTV_ADDON_ID)) cJSON_DeleteItemFromArray(addons, i); }
+  cJSON_AddItemToArray(addons, cJSON_Duplicate(entry, 1));
+}
+static void install(void) {   /* the entry into the stored addon list (also when the app has no account of its own: a list made for it) */
+  cJSON *cur = store_node("addons"), *n = cJSON_IsArray(cur) ? cJSON_Duplicate(cur, 1) : cJSON_CreateArray();
+  iptv_merge(n); store_set_node("addons", n); sb_addons_changed(); store_flush();
+}
+static void on_manifest(int st, const unsigned char *b, size_t len, void *ud) {
+  (void)len; (void)ud; cJSON *m = st == 200 ? net_json(b) : NULL;
+  if (!m || !js_str(m, "id", NULL)) { fprintf(stderr, "[iptv] the local addon gave no manifest (%d)\n", st); net_json_free(m); return; }
+  cJSON_Delete(entry); entry = cJSON_CreateObject();
+  { char url[96]; snprintf(url, sizeof url, "http://127.0.0.1:%d/manifest.json", curPort); cJSON_AddStringToObject(entry, "transportUrl", url); }
+  cJSON_AddItemToObject(entry, "manifest", cJSON_Duplicate(m, 1)); cJSON_AddItemToObject(entry, "flags", cJSON_CreateObject());
+  net_json_free(m); install();
+  fprintf(stderr, "[iptv] the account's addon is in (%d catalogs)\n", cJSON_GetArraySize(js_arr(js_obj(entry, "manifest"), "catalogs")));
+}
+static void fetch_manifest(int port) { char u[96]; curPort = port; snprintf(u, sizeof u, "http://127.0.0.1:%d/manifest.json", port); net_get(u, on_manifest, NULL); }
+
+void iptv_boot(void) {
+  iptv_comment_apply();   /* (the player gets the commentary settings whether or not there is an account) */
+  if (!iptv_configured()) return;
+  int port = iptv_plat_start(store_get("iptvServer", ""), store_get("iptvUser", ""), store_get("iptvPass", ""), hide_adult());
+  if (!port) { fprintf(stderr, "[iptv] the local addon did not start\n"); return; }
+  fetch_manifest(port);
+}
+void iptv_connect(const char *server, const char *user, const char *pass, int hideAdult) {
+  char sv[200], us[100], pw[100]; snprintf(sv, sizeof sv, "%s", server ? server : ""); snprintf(us, sizeof us, "%s", user ? user : ""); snprintf(pw, sizeof pw, "%s", pass ? pass : "");
+  snprintf(prevS, sizeof prevS, "%s", store_get("iptvServer", "")); snprintf(prevU, sizeof prevU, "%s", store_get("iptvUser", "")); snprintf(prevP, sizeof prevP, "%s", store_get("iptvPass", "")); snprintf(prevH, sizeof prevH, "%s", store_get("iptvHideAdult", "true"));
+  store_set("iptvServer", sv); store_set("iptvUser", us); store_set("iptvPass", pw); store_set("iptvHideAdult", hideAdult ? "true" : "false");   /* (kept as typed; the kept account is back when the check fails) */
+  connectBusy = 1; iptv_plat_login(sv, us, pw, hideAdult);
+}
+int iptv_connect_state(char *why, size_t cap) {
+  if (why && cap) why[0] = 0; if (!connectBusy) return 0;
+  char w[200] = ""; int s = iptv_plat_login_state(w, sizeof w);
+  if (s == 1) return 1;
+  connectBusy = 0;
+  if (s == 2) { int port = iptv_plat_port(); if (port) fetch_manifest(port); store_flush(); return 2; }
+  if (prevS[0]) { store_set("iptvServer", prevS); store_set("iptvUser", prevU); store_set("iptvPass", prevP); store_set("iptvHideAdult", prevH); iptv_boot(); }   /* (a failed account is not kept: the one before it runs again) */
+  else { store_remove("iptvServer"); store_remove("iptvUser"); store_remove("iptvPass"); }
+  if (why && cap) snprintf(why, cap, "%s", w[0] ? w : "Sign-in failed"); return -1;
+}
+void iptv_forget(void) {
+  iptv_plat_stop(); store_remove("iptvServer"); store_remove("iptvUser"); store_remove("iptvPass");
+  cJSON_Delete(entry); entry = NULL;
+  cJSON *cur = store_node("addons"); if (cJSON_IsArray(cur)) { cJSON *n = cJSON_Duplicate(cur, 1);
+    for (int i = cJSON_GetArraySize(n) - 1; i >= 0; i--) if (!strcmp(js_str(js_obj(cJSON_GetArrayItem(n, i), "manifest"), "id", ""), IPTV_ADDON_ID)) cJSON_DeleteItemFromArray(n, i);
+    store_set_node("addons", n); sb_addons_changed(); }
+  store_flush();
+}
+
+/* ---- the commentary list ---- */
+static struct { char *text; char **name, **url, **group; int n; } LST;
+static void list_free(void) { free(LST.text); free(LST.name); free(LST.url); free(LST.group); memset(&LST, 0, sizeof LST); }
+void iptv_list_load(const char *url) { list_free(); if (url && *url) store_set("commList", url); iptv_plat_list_load(url ? url : ""); }
+int iptv_list_state(char *why, size_t cap) {
+  if (why && cap) why[0] = 0; char w[200] = ""; int s = iptv_plat_list_state(w, sizeof w);
+  if (s == 2 && !LST.n) {   /* (the lines taken once, split in place) */
+    char *t = iptv_plat_list_lines(); if (!t) { if (why) snprintf(why, cap, "%s", "No streams found in this list"); return -1; }
+    int cap2 = 64, n = 0; LST.name = malloc(sizeof(char *) * (size_t)cap2); LST.url = malloc(sizeof(char *) * (size_t)cap2); LST.group = malloc(sizeof(char *) * (size_t)cap2);
+    for (char *ln = t; ln && *ln && LST.name && LST.url && LST.group; ) {
+      char *nl = strchr(ln, '\n'); if (nl) *nl = 0; char *f1 = strchr(ln, '\t'), *f2 = f1 ? strchr(f1 + 1, '\t') : NULL;
+      if (f1 && f2) { *f1 = 0; *f2 = 0;
+        if (n == cap2) { cap2 *= 2; char **a = realloc(LST.name, sizeof(char *) * (size_t)cap2), **b = realloc(LST.url, sizeof(char *) * (size_t)cap2), **c = realloc(LST.group, sizeof(char *) * (size_t)cap2); if (!a || !b || !c) break; LST.name = a; LST.url = b; LST.group = c; }
+        LST.name[n] = ln; LST.url[n] = f1 + 1; LST.group[n] = f2 + 1; n++; }
+      ln = nl ? nl + 1 : NULL; }
+    LST.text = t; LST.n = n; }
+  if (s < 0 && why) snprintf(why, cap, "%s", w[0] ? w : "No connection");
+  return s;
+}
+int iptv_list_n(void) { return LST.n; }
+const char *iptv_list_name(int i) { return i >= 0 && i < LST.n ? LST.name[i] : ""; }
+const char *iptv_list_url(int i) { return i >= 0 && i < LST.n ? LST.url[i] : ""; }
+const char *iptv_list_group(int i) { return i >= 0 && i < LST.n ? LST.group[i] : ""; }
+static int has_ci(const char *h, const char *n) { if (!*n) return 1; size_t ln = strlen(n); for (; *h; h++) { size_t k = 0; while (k < ln && h[k] && tolower((unsigned char)h[k]) == tolower((unsigned char)n[k])) k++; if (k == ln) return 1; } return 0; }
+int iptv_list_find(const char *needle, int from, int dir) {
+  if (LST.n <= 0) return -1; if (dir >= 0) dir = 1; else dir = -1;
+  for (int k = 1; k <= LST.n; k++) { int i = ((from + dir * k) % LST.n + LST.n) % LST.n; if (has_ci(LST.name[i], needle ? needle : "") || has_ci(LST.group[i], needle ? needle : "")) return i; }
+  return -1;
+}
+
+/* ---- the commentary ---- */
+static int num(const char *key, int def, int lo, int hi) { int v = atoi(store_get(key, "")); if (!store_get(key, "")[0]) v = def; return v < lo ? lo : v > hi ? hi : v; }
+int iptv_comment_on(void) { return !strcmp(store_get("commOn", "false"), "true") && store_get("commUrl", "")[0]; }
+int iptv_comment_state(void) { return iptv_comment_on() ? iptv_plat_comment_state() : 0; }
+int iptv_comment_shift(void) { return num("commShift", 0, 0, 60000); }
+void iptv_comment_apply(void) {
+  iptv_plat_comment_set(iptv_comment_on() ? store_get("commUrl", "") : "", iptv_comment_shift(), num("commOrig", 15, 0, 100), num("commVol", 100, 0, 100)); }
+void iptv_comment_toggle(void) { store_set("commOn", iptv_comment_on() ? "false" : "true"); iptv_comment_apply(); }
+void iptv_comment_set_shift(int ms) { char b[16]; if (ms < 0) ms = 0; if (ms > 60000) ms = 60000; snprintf(b, sizeof b, "%d", ms); store_set("commShift", b); iptv_plat_comment_delay(ms); }
+void iptv_comment_nudge(int d) {
+  iptv_comment_set_shift(iptv_comment_shift() + d); char m[96]; int ms = iptv_comment_shift();
+  snprintf(m, sizeof m, "%s %d.%d s", T("Commentary shift"), ms / 1000, (ms % 1000) / 100); toast(m, 1400, "commshift");
+}

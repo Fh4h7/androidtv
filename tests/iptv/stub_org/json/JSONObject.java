@@ -1,0 +1,1 @@
+package org.json; public class JSONObject { public static final Object NULL = new Object(); public JSONObject(String s) throws JSONException {} public Object opt(String k){return null;} public JSONArray optJSONArray(String k){return null;} public JSONObject optJSONObject(String k){return null;} }

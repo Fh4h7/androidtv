@@ -1,3 +1,4 @@
+#include "core/iptv.h"
 #include "core/taste.h"
 #include "screens/player.h"
 #include "core/traktwatch.h"
@@ -2081,6 +2082,11 @@ void player_key(int k, int down) {
     return; }
   if (k == K_YELLOW && live_title() && live_catalogs() > 0 && P.mode != 6 && P.mode != 2) { hub_from_player(); return; } /* the yellow key: the channels over the picture */
   if (P.mode == 6) { if (k == K_CH_UP || k == K_CH_DOWN) { live_zap(k == K_CH_UP ? 1 : -1); return; } hub_key(k); if (!hub_on()) P.mode = 0; return; } /* the hub has the keys */
+  if (P.mode == 0 && live_title() && P.seekT < 0) { /* the commentary (core/iptv.c): Left / Right move its time shift, Red / Green a little, Blue switches it */
+    if (k == K_BLUE) { if (store_get("commUrl", "")[0]) { iptv_comment_toggle(); toast(iptv_comment_on() ? T("Commentary on") : T("Commentary off"), 1400, "commshift"); } else toast(T("Pick a commentary stream first (Settings > Addons > IPTV)"), 2600, NULL); return; }
+    if (iptv_comment_on()) {
+      if (k == K_LEFT || k == K_RIGHT) { iptv_comment_nudge(k == K_RIGHT ? 500 : -500); return; }
+      if (k == K_RED || k == K_GREEN) { iptv_comment_nudge(k == K_GREEN ? 100 : -100); return; } } }
   if (P.mode == 0 && live_title() && P.seekT < 0) { /* a channel: the channel keys switch (the yellow key or the Channels button: the hub), Left / Right bring the controls (nothing to seek); Down as ever */
     if ((k == K_CH_UP || k == K_CH_DOWN) && live_lineup_n() > 1) { live_zap(k == K_CH_UP ? 1 : -1); return; }
     if (k == K_OK && live_catalogs() > 0) { hub_from_player(); return; } /* OK: the channels */
