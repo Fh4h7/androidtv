@@ -1,0 +1,20 @@
+{
+  "Channel sound muted": "تم كتم صوت القناة",
+  "Channel sound on": "صوت القناة يعمل",
+  "Mute": "كتم الصوت",
+  "Audio buffer (RAM)": "التخزين المؤقت للصوت (الرام)",
+  "Shift held in RAM": "التأخير المخزّن في الرام",
+  "No shift": "بدون تأخير",
+  "Choose an M3U file": "اختيار ملف M3U",
+  "Choosing…": "جارٍ الاختيار…",
+  "Commentary list (link or file path)": "قائمة التعليق (رابط أو مسار ملف)",
+  "Enter the address or the file path of the commentary list": "أدخل رابط قائمة التعليق أو مسار الملف",
+  "File not found": "الملف غير موجود",
+  "The file is empty": "الملف فارغ",
+  "The file could not be read": "تعذّرت قراءة الملف",
+  "The file could not be kept": "تعذّر حفظ الملف",
+  "The file cannot be read: pick it with Choose a file": "لا يمكن قراءة الملف: اختره بزر اختيار ملف M3U",
+  "This device has no file picker: type the file's path instead": "لا يوجد مستعرض ملفات في هذا الجهاز: اكتب مسار الملف بدلاً من ذلك",
+  "The app is not ready": "التطبيق غير جاهز",
+  "Choosing a file is not available on this device": "اختيار الملف غير متاح على هذا الجهاز"
+}

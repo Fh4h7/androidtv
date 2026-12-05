@@ -116,6 +116,25 @@ public class MainActivity extends SDLActivity {
 
     @Override
     protected void onPause() { inFront = false; VideoPlane.onPause(); super.onPause(); }
+    /* the commentary list from a file: the system's own picker (Storage Access Framework); the chosen file is copied into the
+       app (Iptv.picked) so it stays readable, and the app reads it as it reads a list from a link */
+    static final int REQ_M3U = 7431;
+    static void pickM3u() {
+        final MainActivity a = self; if (a == null) { Iptv.pickFailed("The app is not ready"); return; }
+        Iptv.pickBegin();   /* (set now: the screen polls right away, before the UI thread gets to it) */
+        a.runOnUiThread(() -> {
+            try {
+                android.content.Intent i = new android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT);
+                i.addCategory(android.content.Intent.CATEGORY_OPENABLE); i.setType("*/*");
+                i.putExtra(android.content.Intent.EXTRA_MIME_TYPES, new String[] { "audio/x-mpegurl", "audio/mpegurl", "application/x-mpegurl", "application/vnd.apple.mpegurl", "text/plain", "application/octet-stream" });
+                a.startActivityForResult(i, REQ_M3U);
+            } catch (Throwable t) { Iptv.pickFailed("This device has no file picker: type the file's path instead"); }
+        });
+    }
+    @Override protected void onActivityResult(int req, int res, android.content.Intent data) {
+        if (req == REQ_M3U) { Iptv.pickDone(this, res == RESULT_OK && data != null ? data.getData() : null); return; }
+        super.onActivityResult(req, res, data);
+    }
     @Override protected void onStop() { VideoPlane.onStop(); super.onStop(); }
     @Override protected void onStart() { super.onStart(); VideoPlane.onStart(); }
     static volatile boolean inFront;

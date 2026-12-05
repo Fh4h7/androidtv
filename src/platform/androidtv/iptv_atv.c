@@ -50,3 +50,24 @@ void iptv_plat_comment_set(const char *url, int delayMs, int origPct, int commPc
   jstring u = js(e, url); (*e)->CallStaticVoidMethod(e, atv_class(e, VP), m, u, (jint)delayMs, (jint)origPct, (jint)commPct); atv_check(e); (*e)->DeleteLocalRef(e, u); }
 void iptv_plat_comment_delay(int ms) { JNIEnv *e = atv_env(); jmethodID m = atv_method(e, VP, "commentDelay", "(I)V"); if (m) { (*e)->CallStaticVoidMethod(e, atv_class(e, VP), m, (jint)ms); atv_check(e); } }
 int iptv_plat_comment_state(void) { JNIEnv *e = atv_env(); static jmethodID m; if (!m) m = atv_method(e, VP, "commentState", "()I"); if (!m) return 0; jint r = (*e)->CallStaticIntMethod(e, atv_class(e, VP), m); return atv_check(e) ? (int)r : 0; }
+
+/* the commentary's RAM panel, the live channel's mute, the preview taken over by the player, the M3U file picker */
+static int int_call(const char *name, jmethodID *cache) {
+  JNIEnv *e = atv_env(); if (!*cache) *cache = atv_method(e, VP, name, "()I"); if (!*cache) return 0;
+  jint r = (*e)->CallStaticIntMethod(e, atv_class(e, VP), *cache); return atv_check(e) ? (int)r : 0; }
+int iptv_plat_comment_stat(int which) {
+  static jmethodID mb, mf, mt;
+  return which == 0 ? int_call("commentBuf", &mb) : which == 1 ? int_call("commentFill", &mf) : int_call("commentTarget", &mt); }
+int iptv_plat_chan_muted(void) { static jmethodID m; return int_call("chanMuted", &m); }
+void iptv_plat_chan_mute(int on) { JNIEnv *e = atv_env(); jmethodID m = atv_method(e, VP, "chanMute", "(I)V"); if (m) { (*e)->CallStaticVoidMethod(e, atv_class(e, VP), m, (jint)on); atv_check(e); } }
+void iptv_plat_comment_attach(int live) { JNIEnv *e = atv_env(); jmethodID m = atv_method(e, VP, "commentAttach", "(Z)V"); if (m) { (*e)->CallStaticVoidMethod(e, atv_class(e, VP), m, (jboolean)(live != 0)); atv_check(e); } }
+void iptv_plat_pick(void) { JNIEnv *e = atv_env(); jmethodID m = atv_method(e, VP, "listPick", "()V"); if (m) { (*e)->CallStaticVoidMethod(e, atv_class(e, VP), m); atv_check(e); } }
+/* "" nothing yet, "busy", "err:<why>", or the path of the copy */
+int iptv_plat_pick_state(char *path, size_t cap) {
+  if (path && cap) path[0] = 0;
+  char *t = str_call("listPicked"); if (!t) return 0;
+  int r;
+  if (!strcmp(t, "busy")) r = 1;
+  else if (!strncmp(t, "err:", 4)) { r = -1; if (path && cap) snprintf(path, cap, "%s", t + 4); }
+  else { r = 2; if (path && cap) snprintf(path, cap, "%s", t); }
+  free(t); return r; }

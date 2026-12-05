@@ -18,10 +18,13 @@ final class DelayAudioProcessor extends BaseAudioProcessor {
     private int appliedMs = -1, rate = 48000, channels = 2;
     private byte[] in = new byte[0], out = new byte[0];
 
+    int filledMs() { return line.filledMs(); }
+    int targetMs() { return line.targetMs(); }
+
     void setDelayMs(int ms) { wantMs = Math.max(0, Math.min(DelayLine.MAX_MS, ms)); }
 
     @Override protected AudioProcessor.AudioFormat onConfigure(AudioProcessor.AudioFormat f) throws UnhandledAudioFormatException {
-        if (f.encoding != C.ENCODING_PCM_16BIT) throw new UnhandledAudioFormatException(f);
+        if (f.encoding != C.ENCODING_PCM_16BIT) return AudioProcessor.AudioFormat.NOT_SET;   /* (not 16-bit PCM: left alone, the sound plays undelayed instead of the player failing) */
         rate = f.sampleRate; channels = f.channelCount; line.configure(rate, channels, wantMs); appliedMs = wantMs;
         return f;
     }

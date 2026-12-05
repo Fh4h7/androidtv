@@ -1,3 +1,4 @@
+#include "core/iptv.h"
 #include "core/live.h"
 #include "core/app.h"
 #include "core/i18n.h"
@@ -207,6 +208,10 @@ static int seg_ok(const char *pl, const char *plUrl, const char *hdrs) {
    variants that is (one dead rendition no longer condemns the others); any other body that is not text */
 static int works(const Stream *s) {
   if (!strncmp(s->url, "ytid:", 5)) return 1; /* (YouTube: played by the TV's own way) */
+  /* the IPTV account's own streams are not checked ahead: the check was a playlist, a variant and a segment fetched one after the
+     other (and a second connection to a panel that often allows one), then the player fetched the same again: seconds of every
+     channel start. The player is the check; its failover takes the account's other format if this one does not play */
+  if (iptv_owns_url(s->url)) return 1;
   if (strncmp(s->url, "http", 4)) return 0;
   const char *hd = s->hdrs[0] ? s->hdrs : NULL;
   Probe *r = malloc(sizeof *r); if (!r) return 0; int ok = 0; whyNo[0] = 0;

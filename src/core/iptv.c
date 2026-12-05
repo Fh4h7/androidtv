@@ -10,6 +10,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 
 /* ---- platform defaults (a platform without IPTV support: nothing happens) ---- */
 __attribute__((weak)) int   iptv_plat_start(const char *s, const char *u, const char *p, int h) { (void)s; (void)u; (void)p; (void)h; return 0; }
@@ -23,6 +24,12 @@ __attribute__((weak)) char *iptv_plat_list_lines(void) { return NULL; }
 __attribute__((weak)) void  iptv_plat_comment_set(const char *u, int d, int o, int c) { (void)u; (void)d; (void)o; (void)c; }
 __attribute__((weak)) void  iptv_plat_comment_delay(int ms) { (void)ms; }
 __attribute__((weak)) int   iptv_plat_comment_state(void) { return 0; }
+__attribute__((weak)) void  iptv_plat_comment_attach(int live) { (void)live; }
+__attribute__((weak)) int   iptv_plat_comment_stat(int which) { (void)which; return 0; }
+__attribute__((weak)) void  iptv_plat_chan_mute(int on) { (void)on; }
+__attribute__((weak)) int   iptv_plat_chan_muted(void) { return 0; }
+__attribute__((weak)) void  iptv_plat_pick(void) {}
+__attribute__((weak)) int   iptv_plat_pick_state(char *path, size_t cap) { if (path && cap) snprintf(path, cap, "%s", "Choosing a file is not available on this device"); return -1; }
 
 /* ---- the account ---- */
 static cJSON *entry;          /* the addon's list entry ({transportUrl, manifest, flags}), once its manifest came in */
@@ -33,6 +40,14 @@ static char lastErr[160];     /* why it is not */
 static char prevS[200], prevU[100], prevP[100], prevH[8];   /* the account kept before a new one is tried: back if the new one fails */
 static int hide_adult(void) { return strcmp(store_get("iptvHideAdult", "true"), "false") != 0; }
 
+/* an address of the account's own server, a live stream ("http(s)://<its host:port>/.../live/..."): what the IPTV addon hands out */
+int iptv_owns_url(const char *url) {
+  const char *sv = store_get("iptvServer", ""); if (!sv[0] || !url) return 0;
+  const char *a = strstr(sv, "://"); a = a ? a + 3 : sv; size_t al = strcspn(a, "/?#");
+  const char *b = strstr(url, "://"); if (!b) return 0; b += 3; size_t bl = strcspn(b, "/?#");
+  if (!al || al != bl || strncasecmp(a, b, al)) return 0;
+  return strstr(b + bl, "/live/") != NULL;
+}
 int iptv_configured(void) { return store_get("iptvServer", "")[0] && store_get("iptvUser", "")[0] && store_get("iptvPass", "")[0]; }
 
 /* the entry goes into a list of addons once (the one with the same manifest id is replaced) */
@@ -114,6 +129,8 @@ int iptv_list_state(char *why, size_t cap) {
   if (s < 0 && why) snprintf(why, cap, "%s", w[0] ? w : "No connection");
   return s;
 }
+void iptv_pick_file(void) { iptv_plat_pick(); }
+int iptv_pick_state(char *path, size_t cap) { if (path && cap) path[0] = 0; return iptv_plat_pick_state(path, cap); }
 int iptv_list_n(void) { return LST.n; }
 const char *iptv_list_name(int i) { return i >= 0 && i < LST.n ? LST.name[i] : ""; }
 const char *iptv_list_url(int i) { return i >= 0 && i < LST.n ? LST.url[i] : ""; }
@@ -138,12 +155,15 @@ int iptv_comment_selected(void) { const char *u = store_get("commUrl", ""); if (
 void iptv_comment_choose(int i) {
   if (i < 0 || i >= LST.n) { store_set("commOn", "false"); iptv_comment_apply(); return; }
   store_set("commUrl", LST.url[i]); store_set("commName", LST.name[i]); store_set("commOn", "true"); iptv_comment_apply(); }
-int iptv_comment_muted(void) { return num("commOrig", 15, 0, 100) == 0; }
+/* the live channel's own sound muted: a button of its own (the card's "Channel sound"), working with a commentary on or not; it
+   ends with the channel (VideoPlane). The commentary's own turn-down (commOrig) stays as the Settings row sets it */
+int iptv_comment_muted(void) { return iptv_plat_chan_muted(); }
 void iptv_comment_mute_toggle(void) {
-  int o = num("commOrig", 15, 0, 100); char b[16];
-  if (o > 0) { snprintf(b, sizeof b, "%d", o); store_set("commOrigPrev", b); store_set("commOrig", "0"); }
-  else { int p = num("commOrigPrev", 15, 1, 100); snprintf(b, sizeof b, "%d", p); store_set("commOrig", b); }
-  iptv_comment_apply(); }
+  int m = !iptv_plat_chan_muted(); iptv_plat_chan_mute(m); toast(T(m ? "Channel sound muted" : "Channel sound on"), 1400, "chmute"); }
+void iptv_comment_attach(void) { iptv_plat_comment_attach(1); }
+int iptv_comment_buffer_ms(void) { return iptv_plat_comment_stat(0); }
+int iptv_comment_fill_ms(void) { return iptv_plat_comment_stat(1); }
+int iptv_comment_target_ms(void) { return iptv_plat_comment_stat(2); }
 void iptv_comment_nudge(int d) {
   iptv_comment_set_shift(iptv_comment_shift() + d); char m[96]; int ms = iptv_comment_shift();
   snprintf(m, sizeof m, "%s %d.%d s", T("Commentary shift"), ms / 1000, (ms % 1000) / 100); toast(m, 1400, "commshift");

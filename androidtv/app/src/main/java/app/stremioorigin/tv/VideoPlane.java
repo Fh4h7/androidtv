@@ -61,7 +61,10 @@ public final class VideoPlane {
 
     private static void run(Runnable r) { if (Looper.myLooper() == Looper.getMainLooper()) r.run(); else ui.post(r); }
     /* the channel's own volume: the app's level, turned down while a commentary plays over it (Commentary.java) */
-    private static float effVol() { return volTarget / 100f * Commentary.origScale(); }
+    private static volatile boolean chMuted;   /* the channel's own sound muted by the viewer (a live channel only: it ends with the channel) */
+    private static float effVol() { return chMuted && live ? 0f : volTarget / 100f * Commentary.origScale(); }
+    public static void chanMute(int on) { chMuted = on != 0; applyVolume(); }
+    public static int chanMuted() { return chMuted && live ? 1 : 0; }
     static void applyVolume() { run(() -> { if (player != null) player.setVolume(effVol()); }); }
 
     /* the viewer's colour and brightness (video_atv.c sends them): white and black until then */
@@ -122,10 +125,11 @@ public final class VideoPlane {
         int bufBytes = bufMb * 1024 * 1024;
         MainActivity.log("[video] player buffer " + bufMb + " MB (" + memMb + " MB of RAM, " + freeMb + " MB free, Java heap " + heapMb + " MB)");
         DefaultLoadControl lc = new DefaultLoadControl.Builder()
-            .setBufferDurationsMs(bufMb <= 12 ? 8000 : 15000, bufMb <= 12 ? 20000 : 50000, 1500, 3000).setTargetBufferBytes(bufBytes).setPrioritizeTimeOverSizeThresholds(false).build();
+            .setBufferDurationsMs(bufMb <= 12 ? 8000 : 15000, bufMb <= 12 ? 20000 : 50000, 1000, 2500).setTargetBufferBytes(bufBytes).setPrioritizeTimeOverSizeThresholds(false).build();
         DefaultHttpDataSource.Factory http = new DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true)
             .setUserAgent("StremioOrigin/1.1 (Android TV)").setConnectTimeoutMs(20000).setReadTimeoutMs(30000);
-        DefaultExtractorsFactory ex = new DefaultExtractorsFactory().setConstantBitrateSeekingEnabled(true);
+        DefaultExtractorsFactory ex = new DefaultExtractorsFactory().setConstantBitrateSeekingEnabled(true)
+            .setTsExtractorFlags(androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES);   /* (a live transport stream: the picture starts on the first keyframe it finds, not the next full IDR) */
         DefaultMediaSourceFactory msf = new DefaultMediaSourceFactory(new DefaultDataSource.Factory(a, http), new MkvSeekHead.Factory(ex)); /* (Matroska: an index listed in a second SeekHead found too) */
         player = new ExoPlayer.Builder(a, rf).setTrackSelector(selector).setLoadControl(lc).setMediaSourceFactory(msf)
             .setVideoChangeFrameRateStrategy(C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_ONLY_IF_SEAMLESS).build();
@@ -261,7 +265,7 @@ public final class VideoPlane {
         lastUrl = url; freed = false; loadAt = android.os.SystemClock.elapsedRealtime(); bufFrom = 0;
         MainActivity.log("[video] ev load (" + (isLive ? "live" : film ? "film" : "trailer") + (startMs > 0 ? ", from " + startMs / 1000 + " s" : "") + ")"); /* (never the address: it can carry a token) */
         droppedFilm = 0; state = 1; firstFrame = 0; hasMedia = 1; error = ""; hdr = ""; vw = vh = 0; pos = startMs; dur = 0; buf = 0; unsup = 0; seeking = 0; changed = 1;
-        audioLines = ""; textLines = ""; audioCur = -1; wantPlay = true; live = isLive;
+        audioLines = ""; textLines = ""; audioCur = -1; wantPlay = true; live = isLive; if (!isLive) chMuted = false;
         MainActivity.keepScreen(true);
         run(() -> {
             ensure(); if (player == null) { state = 6; error = "no player"; return; }
@@ -283,7 +287,7 @@ public final class VideoPlane {
         });
     }
     public static void unload() {
-        state = 0; hasMedia = 0; firstFrame = 0; changed = 1; MainActivity.keepScreen(false); restoreMode(); Commentary.onVideoUnload();
+        state = 0; hasMedia = 0; firstFrame = 0; changed = 1; chMuted = false; MainActivity.keepScreen(false); restoreMode(); Commentary.onVideoUnload();
         run(() -> { if (player != null) { player.stop(); player.clearMediaItems(); } cues(java.util.Collections.emptyList()); });
     }
     public static void play() { wantPlay = true; Commentary.resume(); run(() -> { if (player != null) { if (player.getPlaybackState() == Player.STATE_ENDED) player.seekTo(0); player.play(); } }); }
@@ -352,7 +356,7 @@ public final class VideoPlane {
     private static long droppedFilm; /* (frames dropped since this film was loaded: the log) */
     private static int savedMode = -1;
     private static void matchMode(final float fps, final int height) {
-        if (android.os.Build.VERSION.SDK_INT < 23 || !film) return; /* (the home screen's trailer never changes the TV's mode) */
+        if (android.os.Build.VERSION.SDK_INT < 23 || !film || live) return; /* (the home screen's trailer never changes the TV's mode; nor does a live channel: the screen going blank at each zap was seconds of the wait) */
         ui.post(() -> {
             MainActivity a = MainActivity.self; if (a == null) return;
             android.view.Display d = a.getWindowManager().getDefaultDisplay(); android.view.Display.Mode cur = d.getMode(), best = null;
@@ -436,5 +440,11 @@ public final class VideoPlane {
     public static void commentSet(String url, int delayMs, int origPct, int commPct) { Commentary.set(url, delayMs, origPct, commPct); }
     public static void commentDelay(int ms) { Commentary.setDelay(ms); }
     public static int commentState() { return Commentary.state(); }
+    public static void commentAttach(boolean live) { Commentary.onAdopt(live); }   /* a preview taken over by the player as it plays: no load, so the commentary is told here */
+    public static int commentBuf() { return Commentary.bufferedMs(); }              /* RAM panel: seconds the commentary player holds ahead (ms) */
+    public static int commentFill() { return Commentary.filledMs(); }               /* RAM panel: seconds of sound the time shift holds (ms) */
+    public static int commentTarget() { return Commentary.targetMs(); }             /* RAM panel: the most the time shift can hold now (ms) */
+    public static void listPick() { MainActivity.pickM3u(); }                       /* an M3U file from the device (the system's file picker) */
+    public static String listPicked() { return Iptv.picked(); }                     /* the copy's path once a file is picked, "" until then; "err:..." if it could not be */
     public static String commentError() { return Commentary.error(); }
 }

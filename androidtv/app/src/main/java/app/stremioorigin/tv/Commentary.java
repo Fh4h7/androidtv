@@ -8,18 +8,21 @@ import android.os.Looper;
 import androidx.annotation.OptIn;
 import androidx.media3.common.C;
 import androidx.media3.common.MediaItem;
+import androidx.media3.common.MimeTypes;
 import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
 import androidx.media3.common.audio.AudioProcessor;
 import androidx.media3.common.util.UnstableApi;
 import androidx.media3.datasource.DefaultDataSource;
 import androidx.media3.datasource.DefaultHttpDataSource;
+import androidx.media3.datasource.HttpDataSource;
 import androidx.media3.exoplayer.DefaultLoadControl;
 import androidx.media3.exoplayer.DefaultRenderersFactory;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.audio.AudioSink;
 import androidx.media3.exoplayer.audio.DefaultAudioSink;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
+import androidx.media3.exoplayer.source.MediaSource;
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector;
 
 /* The commentary: a second, sound-only player beside the channel's own. It plays the chosen stream from the viewer's
@@ -36,6 +39,10 @@ final class Commentary {
     private static volatile int delayMs, origPct = 15, commPct = 100;
     /* 0 off, 1 loading, 2 playing, 3 failed */
     private static volatile int state; private static volatile String error = "";
+    /* the address may carry headers after a '|' (User-Agent=..&Referer=..): M3u.java puts the list's own there */
+    private static final String UA_A = "IPTVSmartersPro", UA_B = "VLC/3.0.20 LibVLC/3.0.20";   /* (many panels refuse an unknown agent) */
+    private static String cleanUrl = "", hdrUa = ""; private static java.util.Map<String, String> hdrs = new java.util.HashMap<>();
+    private static int attempt, gen;
     private static boolean wanted;   /* a live channel is open and the commentary should be playing with it */
 
     private static void run(Runnable r) { if (Looper.myLooper() == Looper.getMainLooper()) r.run(); else ui.post(r); }
@@ -50,7 +57,7 @@ final class Commentary {
         final String nu = u == null ? "" : u; delayMs = Math.max(0, Math.min(DelayLine.MAX_MS, delayMs0)); origPct = Math.max(0, Math.min(100, origPct0)); commPct = Math.max(0, Math.min(100, commPct0));
         final boolean changed = !nu.equals(url); url = nu; delay.setDelayMs(delayMs);
         run(() -> { if (ap != null) ap.setVolume(commPct / 100f); VideoPlane.applyVolume();
-            if (changed) { if (nu.isEmpty()) stop(); else if (wanted) begin(); } });
+            if (changed || state == 3) { if (nu.isEmpty()) stop(); else if (wanted) begin(); } });
     }
     static void setDelay(int ms) { delayMs = Math.max(0, Math.min(DelayLine.MAX_MS, ms)); delay.setDelayMs(delayMs); }
 
@@ -78,23 +85,51 @@ final class Commentary {
         ap.setVolume(commPct / 100f);
         ap.addListener(new Player.Listener() {
             @Override public void onPlaybackStateChanged(int s) { if (s == Player.STATE_READY && state != 3) { state = 2; VideoPlane.applyVolume(); } }
-            @Override public void onPlayerError(PlaybackException e) { error = e.getErrorCodeName(); state = 3; VideoPlane.applyVolume(); MainActivity.log("[commentary] error " + e.getErrorCodeName()); }
+            @Override public void onPlayerError(PlaybackException e) {
+                String why = e.getErrorCodeName(); Throwable c = e.getCause();
+                while (c != null && !(c instanceof HttpDataSource.InvalidResponseCodeException)) c = c.getCause();
+                if (c != null) why += " HTTP " + ((HttpDataSource.InvalidResponseCodeException) c).responseCode;
+                MainActivity.log("[commentary] error " + why + " (try " + (attempt + 1) + ")");
+                if (wanted && !url.isEmpty() && attempt < 3) {   /* another agent / another go before giving up */
+                    attempt++; state = 1; final int g = gen;
+                    ui.postDelayed(() -> { if (g == gen && wanted && state == 1 && ap != null) startPlay(); }, 1500); return; }
+                error = why; state = 3; VideoPlane.applyVolume(); }
         });
+    }
+    private static void parseUrl() {
+        hdrs = new java.util.HashMap<>(); hdrUa = ""; String u = url; int bar = u.indexOf('|');
+        cleanUrl = (bar < 0 ? u : u.substring(0, bar)).trim();
+        if (bar < 0) return;
+        for (String kv : u.substring(bar + 1).split("&")) {
+            int eq = kv.indexOf('='); if (eq <= 0) continue; String k = kv.substring(0, eq).trim(), v = kv.substring(eq + 1);
+            try { v = java.net.URLDecoder.decode(v, "UTF-8"); } catch (Exception ignore) { }
+            if (k.equalsIgnoreCase("user-agent")) hdrUa = v; else hdrs.put(k, v); }
+    }
+    private static void startPlay() {
+        Context a = MainActivity.self; if (a == null || ap == null) return;
+        String ua = !hdrUa.isEmpty() ? hdrUa : (attempt % 2 == 0 ? UA_A : UA_B);
+        DefaultHttpDataSource.Factory http = new DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true).setUserAgent(ua).setConnectTimeoutMs(20000).setReadTimeoutMs(30000);
+        if (!hdrs.isEmpty()) http.setDefaultRequestProperties(hdrs);
+        MediaItem.Builder mb = new MediaItem.Builder().setUri(Uri.parse(cleanUrl)).setLiveConfiguration(new MediaItem.LiveConfiguration.Builder().build());
+        String path = cleanUrl.toLowerCase(java.util.Locale.ROOT); int q = path.indexOf('?'); if (q >= 0) path = path.substring(0, q);
+        if (path.endsWith(".m3u8")) mb.setMimeType(MimeTypes.APPLICATION_M3U8);
+        MediaSource src = new DefaultMediaSourceFactory(new DefaultDataSource.Factory(a, http)).createMediaSource(mb.build());
+        ap.setMediaSource(src); ap.setVolume(commPct / 100f); ap.setPlayWhenReady(true); ap.prepare(); VideoPlane.applyVolume();
     }
     private static void begin() {
         run(() -> {
             if (url.isEmpty()) return; ensure(); if (ap == null) return;
+            gen++; attempt = 0; parseUrl();
             error = ""; state = 1; MainActivity.log("[commentary] start (shift " + delayMs + " ms, channel at " + origPct + " %)");
-            ap.setMediaItem(new MediaItem.Builder().setUri(Uri.parse(url)).setLiveConfiguration(new MediaItem.LiveConfiguration.Builder().build()).build());
-            ap.setVolume(commPct / 100f); ap.setPlayWhenReady(true); ap.prepare(); VideoPlane.applyVolume();
+            startPlay();
         });
     }
     private static void stop() {
-        state = 0; error = "";
+        state = 0; error = ""; gen++;
         run(() -> { if (ap != null) { ap.stop(); ap.clearMediaItems(); } VideoPlane.applyVolume(); });
     }
     static void pause() { run(() -> { if (ap != null && state != 0) ap.pause(); }); }
     static void resume() { run(() -> { if (ap != null && state != 0 && wanted) ap.play(); }); }
     /* the app is not seen (or the player is let go): nothing keeps playing behind it */
-    static void release() { wanted = false; state = 0; run(() -> { if (ap != null) { ap.release(); ap = null; } }); }
+    static void release() { wanted = false; state = 0; gen++; run(() -> { if (ap != null) { ap.release(); ap = null; } }); }
 }

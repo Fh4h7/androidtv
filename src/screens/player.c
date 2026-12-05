@@ -1321,6 +1321,7 @@ static void build_btns(void) {
   else if (!live_title()) B("subs", "p_subs", T("Subtitles"), 0); /* (a live channel: none to choose) */
   if (!P.isTrailer) B("aud", "p_aud", T("Audio"), 0);
   if (live_title() && (store_get("commList", "")[0] || iptv_configured())) B("comm", "p_aud", T("Commentary"), 0); /* (a live channel: a commentary over it) */
+  if (live_title()) B("mute", "p_aud", T("Mute"), 0); /* (a live channel: its own sound off and on; a toast says which) */
   if (!P.isTrailer && !live_title()) B("spd", "", T("Speed"), 0); /* (its face: the speed, as a number) */
   const char *am = !strcmp(P.aspect, "fill") ? "Fill the screen" : !strcmp(P.aspect, "zoom") ? "Zoom" : "Original"; B("asp", "p_asp", T(am), 0);
   #undef B
@@ -2055,6 +2056,7 @@ static void act(const char *id) {
   if (!strcmp(id, "pp")) toggle(); else if (!strcmp(id, "beg")) from_start(); else if (!strcmp(id, "asp")) next_aspect(); else if (!strcmp(id, "spd")) next_speed(); else if (!strcmp(id, "nxt")) next_auto(); else if (!strcmp(id, "cc")) cc_toggle();
   else if (!strcmp(id, "chn")) { hub_from_player(); return; }
   else if (!strcmp(id, "comm")) { cm_open(); return; }
+  else if (!strcmp(id, "mute")) { iptv_comment_mute_toggle(); arm_hide(); return; }
   else open_tray(!strcmp(id, "eps") ? 1 : !strcmp(id, "src") ? 2 : !strcmp(id, "aud") ? 3 : 4);
   arm_hide();
 }
@@ -2212,7 +2214,7 @@ static void start_video(void) {
   relay_drop(); if (!P.adopt && !P.isHls && !P.isTrailer && !P.isP2p && !strncmp(P.url, "http", 4) && strncmp(P.url, "http://127.0.0.1", 16) && relay_wanted() && hproxy_tap_url(P.url, NULL, NULL, P.relay, sizeof P.relay)) fprintf(stderr, "[player] through the app's relay (subtitles from the film's own bytes)\n"); else P.relay[0] = 0; P.liveStream = P.hlsVod = 0; liveTok++; for (int i = 0; i < LIVE_RELOADS; i++) liveRe[i] = -1e9;
   best_caps_probe(NULL, NULL); /* (once: kept) */
   video_start_silent(pw_wanted()); /* (to be held for its previews: it loads silent) */
-  if (P.adopt) { fprintf(stderr, "[player] taking the preview's playback as it plays%s\n", adoptFull ? " (full screen already)" : ""); P.liveT0 = now_(); P.steadyAt = now_() - 1; growPending = !adoptFull; growAt = 0; planeAt = 0; memcpy(planeSent, growR, sizeof planeSent); } /* (it grows once the page under it is pictured) */ /* (already loaded and running) */
+  if (P.adopt) { fprintf(stderr, "[player] taking the preview's playback as it plays%s\n", adoptFull ? " (full screen already)" : ""); P.liveT0 = now_(); P.steadyAt = now_() - 1; growPending = !adoptFull; growAt = 0; planeAt = 0; memcpy(planeSent, growR, sizeof planeSent); } if (P.adopt && live_title()) iptv_comment_attach(); /* (a channel taken over from a preview is not loaded again: the commentary is told here) */ /* (it grows once the page under it is pictured) */ /* (already loaded and running) */
   else if (dts_defer_wanted() || dv7_defer_wanted()) P.dts.deferUntil = now_() + 4; else video_load(play_url());
   P.ps.on = ps_wanted(); P.ps.v = 0; P.ps.t0 = now_(); sp_verify_reset();
   if (P.ps.on) { double fs = P.st.size > 0 ? P.st.size : P.size; ps_want(P.type, P.id, P.vid, best_dur(P.meta, P.type), P.url, fs); ps_hold(1); fprintf(stderr, "[player] its seek previews from a copy 2.5x lighter if one proves the same cut (the film %.1f GB%s)\n", fs / 1e9, film_heavy() ? ", heavy" : ""); } else ps_cancel(); /* (a light film: its own keyframes; a copy made ahead stops, never beside it) */
@@ -4080,7 +4082,21 @@ static void cm_draw(void) {
   float px = X + 32, pw = W - 64, y = Y + 26;
   text_draw(T("Commentary"), X + W / 2, y, 30, 700, WHITE_A(235), 0, pw, ALIGN_CENTER); y += 48;
   { int ms = iptv_comment_shift(); char v[32]; snprintf(v, sizeof v, "%d.%d %s", ms / 1000, (ms % 1000) / 100, T("s")); text_draw(v, X + W / 2, y, 56, 800, WHITE_A(255), -0.4f, pw, ALIGN_CENTER); y += 68;
-    text_draw(T("Commentary delay"), X + W / 2, y, 22, 600, WHITE_A(160), 0.3f, pw, ALIGN_CENTER); y += 40; }
+    text_draw(T("Commentary delay"), X + W / 2, y, 22, 600, WHITE_A(160), 0.3f, pw, ALIGN_CENTER); y += 36; }
+  { /* the small RAM panel: the seconds the audio file holds in memory. Row 1: what the commentary's player has buffered ahead of
+       what plays (full bar = 30 s). Row 2: the sound the time shift keeps in RAM so it can play it late, of what this shift needs */
+    int live = iptv_comment_on() && iptv_comment_state() != 0, bf = live ? iptv_comment_buffer_ms() : 0, fl = live ? iptv_comment_fill_ms() : 0, tg = live ? iptv_comment_target_ms() : 0;
+    const float ph = 98, pad = 18, vw = 190; char v1[40], v2[48];
+    snprintf(v1, sizeof v1, live ? "%d.%d %s" : "—", bf / 1000, (bf % 1000) / 100, T("s"));
+    if (live && tg > 0) snprintf(v2, sizeof v2, "%d.%d / %d.%d %s", fl / 1000, (fl % 1000) / 100, tg / 1000, (tg % 1000) / 100, T("s")); else snprintf(v2, sizeof v2, "%s", live ? T("No shift") : "—");
+    gfx_rrect(px, y, pw, ph, 18, WHITE_A(16));
+    for (int r = 0; r < 2; r++) { float ry = y + 10 + r * 44, frac = r == 0 ? bf / 30000.0f : (tg > 0 ? (float)fl / (float)tg : 0); if (frac > 1) frac = 1; if (frac < 0) frac = 0;
+      const char *lab = r == 0 ? T("Audio buffer (RAM)") : T("Shift held in RAM"), *val = r == 0 ? v1 : v2;
+      text_draw(lab, rtl ? px + pw - pad : px + pad, ry, 21, 500, WHITE_A(200), 0, pw - vw - pad * 2, rtl ? ALIGN_RIGHT : ALIGN_LEFT);
+      text_draw(val, rtl ? px + pad : px + pw - pad, ry, 21, 700, live ? WHITE_A(255) : WHITE_A(120), 0, vw, rtl ? ALIGN_LEFT : ALIGN_RIGHT);
+      gfx_rrect(px + pad, ry + 29, pw - pad * 2, 5, 2.5f, WHITE_A(28));
+      if (frac > 0.004f) { float fw = (pw - pad * 2) * frac; gfx_rrect(rtl ? px + pw - pad - fw : px + pad, ry + 29, fw, 5, 2.5f, ACC | 0xff000000u); } }
+    y += ph + 12; }
   { static const char *L[6] = { "\xe2\x88\x92" "5", "\xe2\x88\x92" "1", "\xe2\x88\x92\xc2\xbd", "+\xc2\xbd", "+1", "+5" }; float bw = (pw - GAP * 5) / 6, bh = 76;
     for (int i = 0; i < 6; i++) cm_btn(px + i * (bw + GAP), y, bw, bh, L[i], CM.open && CM.zone == 0 && CM.c == i, 30); y += bh + GAP; }
   { float bh = 72, w0 = (pw - GAP * 2) * 0.46f, w1 = (pw - GAP * 2) * 0.27f;
