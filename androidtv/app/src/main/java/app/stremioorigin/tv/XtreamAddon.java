@@ -29,7 +29,7 @@ import java.util.*;
    Pure Java (no Android classes) so it runs on a computer in the tests. Never logs a name, a password or an address. */
 final class XtreamAddon {
     static final String ID = "org.iptv.xtream", PREFIX = "xt:", MOVIE_PREFIX = "xt:m:", SERIES_PREFIX = "xt:s:";
-    static final int MAX_CATS = 60, MAX_CH = 1000;
+    static final int MAX_CATS = 500, MAX_CH = 10000;
     static final long CACHE_MS = 10 * 60 * 1000L;
     private static final int INFO_KEEP = 200;   /* film and series pages kept at most (each is one request to the panel) */
 
@@ -287,7 +287,7 @@ final class XtreamAddon {
             out.write(bb); out.flush();
         } catch (IOException e) { } finally { try { s.close(); } catch (IOException e) { } }
     }
-    String route(String path) throws Exception {
+    String route(String path) throws Exception { android.util.Log.d("XTREAM", "route " + path);
         if (path.equals("/manifest.json")) return manifest();
         String[] seg = path.split("/"); if (seg.length < 4 || !seg[0].isEmpty()) return null;   /* "", resource, type, id[, extra].json */
         String type = seg[2]; if (!type.equals("tv") && !type.equals("movie") && !type.equals("series")) return null;
