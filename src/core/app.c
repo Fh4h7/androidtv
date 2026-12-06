@@ -49,7 +49,7 @@
 #include <string.h>
 #include <time.h>
 
-Scr SCR = SCR_IPTVTAB;
+Scr SCR = SCR_HOME;
 Screen *screens[SCR_N];
 Screen *app_overlay;
 static Screen *seenOv[8]; static int nseenOv; /* overlays that have shown: drawn and ticked while they close */
@@ -413,7 +413,7 @@ static void clock_draw(void) { float W = text_width("00:00", CLOCK_PX, 600, -0.6
   app_clock_draw(app_rtl() ? CLOCK_R + W : SB_W - CLOCK_R, ty, 1); clockLiquid = 0; }
 
 /* ---- the top bar: centred tabs, the corner icons, one pill that glides to the focused tab ---- */
-TopNav topNav = { .idx = NAV_IPTV };
+TopNav topNav = { .idx = NAV_HOME };
 static const char *chipLabel(int i) { return i == NAV_DISC ? T("Discover") : i == NAV_HOME ? T("Home") : i == NAV_LIB ? T("Library") : T("Live TV"); }
 static int chipCur(int i) {
   Scr t = i == NAV_SEARCH ? SCR_SEARCH : i == NAV_SET ? SCR_SET : i == NAV_DISC ? SCR_DISC : i == NAV_HOME ? SCR_HOME : i == NAV_LIB ? SCR_LIB : SCR_IPTVTAB;
@@ -897,10 +897,10 @@ void app_back(void) {
   if (SCR == SCR_LOGIN) { if (screens[SCR] && screens[SCR]->key) screens[SCR]->key(K_BACK); return; }
   if (screens[SCR] && screens[SCR]->key && screens[SCR]->key(K_BACK)) return; /* the screen stepped back inside itself */
   int ci = -1; for (int j = 0; j < NAV_FACE; j++) if (chipScr(j) == SCR) ci = j;
-  if (topNav.active) { if (SCR != SCR_IPTVTAB) { nav_slide(NAV_IPTV >= ci ? 1 : -1); topNav.idx = NAV_IPTV; app_go(SCR_IPTVTAB, NULL, 1); topNav.active = 0; topnav_paint(); } else exit_ask(); return; }
+  if (topNav.active) { if (SCR != SCR_HOME) { nav_slide(NAV_HOME >= ci ? 1 : -1); topNav.idx = NAV_HOME; app_go(SCR_HOME, NULL, 1); topNav.active = 0; topnav_paint(); } else exit_ask(); return; }
   if (nback) { Scr prev = backStack[--nback]; navf.kind = NAV_BACKZ; navf.x = backX[nback]; navf.y = backY[nback]; app_go(prev, NULL, 1); return; }
   if (ci >= 0) { topnav_focus(); return; } /* inside a tab (Home, Discover, Library, Search, Settings): Back goes up to the tab bar first; from there, Home, then the exit question */
-  if (SCR != SCR_IPTVTAB) { navf.kind = NAV_BACKZ; navf.x = SB_W / 2; navf.y = SB_H / 2; topNav.idx = NAV_IPTV; app_go(SCR_IPTVTAB, NULL, 1); return; }
+  if (SCR != SCR_HOME) { navf.kind = NAV_BACKZ; navf.x = SB_W / 2; navf.y = SB_H / 2; topNav.idx = NAV_HOME; app_go(SCR_HOME, NULL, 1); return; }
   exit_ask();
 }
 /* an addon's link to somewhere else (a stream's externalUrl, a meta link): the app's own pages for stremio:///detail
