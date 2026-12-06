@@ -213,7 +213,7 @@ const char *plat_data_dir(void) { return dataDir; }
 /* the drawing surface's size is fixed by Java before SDL makes the surface (MainActivity.drawLines: 1280x720 on a box
    found weak, else 1920x1080); the window takes that size (main.c reads it back) */
 void plat_window_size(int *w, int *h, Uint32 *flags) { *w = 1920; *h = 1080; *flags = SDL_WINDOW_OPENGL | SDL_WINDOW_FULLSCREEN; }
-int plat_text_input(void) { extern const char *store_get(const char *, const char *); return !strcmp(store_get("kbSystem", "false"), "true"); }   /* the app draws its own keyboard, unless the viewer chose the system's (IPTV screen > Keyboard) */
+int plat_text_input(void) { extern const char *store_get(const char *, const char *); return strcmp(store_get("kbSystem", "true"), "false") != 0; }   /* the system's keyboard everywhere, unless the viewer chose the app's own (IPTV screen > Keyboard) */
 const char *plat_device_name(void) { return devName; }
 static int meminfo(const char *key) { FILE *f = fopen("/proc/meminfo", "r"); if (!f) return -1; char l[160]; int v = -1; size_t kl = strlen(key);
   while (fgets(l, sizeof l, f)) if (!strncmp(l, key, kl)) { long kb = atol(l + kl); v = (int)(kb / 1024); break; } fclose(f); return v; }

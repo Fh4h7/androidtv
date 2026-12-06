@@ -10,6 +10,8 @@ void hub_open(int inPlayer, const char *playingId);   /* inPlayer: drawn by the 
 void hub_close(void);
 int  hub_on(void);
 int  hub_covers_page(void);                          /* from Home, fully in: opaque edge to edge (the page under it is not drawn) */
+int  hub_typing(void);                                /* its search is typed on the system keyboard right now */
+void hub_text(const char *utf8);                      /* what that keyboard types */
 int  hub_key(int k);                                  /* the player's keys while it is open (1: taken) */
 void hub_tick(float dt);
 void hub_draw(void);

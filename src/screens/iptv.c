@@ -59,7 +59,7 @@ static void after_connect(void) {
 }
 static void act(int r) {
   switch (r) {
-    case R_KB: store_set("kbSystem", !strcmp(store_get("kbSystem", "false"), "true") ? "false" : "true"); break;
+    case R_KB: store_set("kbSystem", strcmp(store_get("kbSystem", "true"), "false") ? "false" : "true"); break;
     case R_ADULT: S.hideAdult = !S.hideAdult; store_set("iptvHideAdult", S.hideAdult ? "true" : "false"); break;
     case R_CONNECT: connect_now(); break;
     case R_LOAD: if (!S.list[0]) { snprintf(S.err, sizeof S.err, "%s", T("Enter the address or the file path of the commentary list")); break; } S.err[0] = 0; iptv_list_load(S.list); S.listBusy = 1; break;
@@ -125,7 +125,7 @@ static void value(int r, char *o, size_t cap) {
   switch (r) {
     case R_SERVER: snprintf(o, cap, "%s", S.server); break; case R_USER: snprintf(o, cap, "%s", S.user); break;
     case R_PASS: { size_t n = 0; for (const char *p = S.pass; *p; p++) if ((*p & 0xc0) != 0x80) n++; for (size_t i = 0; i < n && i + 4 < cap && i < 30; i++) { o[i * 3] = (char)0xe2; o[i * 3 + 1] = (char)0x80; o[i * 3 + 2] = (char)0xa2; o[i * 3 + 3] = 0; if (i * 3 + 7 >= cap) break; } break; }
-    case R_KB: snprintf(o, cap, "%s", !strcmp(store_get("kbSystem", "false"), "true") ? T("System keyboard") : T("App keyboard")); break;
+    case R_KB: snprintf(o, cap, "%s", strcmp(store_get("kbSystem", "true"), "false") ? T("System keyboard") : T("App keyboard")); break;
     case R_ADULT: snprintf(o, cap, "%s", S.hideAdult ? T("Yes") : T("No")); break;
     case R_LIST: snprintf(o, cap, "%s", S.list); break; case R_FIND: snprintf(o, cap, "%s", S.find); break;
     case R_PICK: if (S.sel >= 0 && S.sel < iptv_list_n()) snprintf(o, cap, "%s  (%d/%d)", iptv_list_name(S.sel), S.sel + 1, iptv_list_n()); else snprintf(o, cap, "%s", store_get("commName", "") [0] ? store_get("commName", "") : T("None")); break;
