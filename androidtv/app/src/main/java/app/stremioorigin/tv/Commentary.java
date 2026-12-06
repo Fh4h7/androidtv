@@ -44,7 +44,7 @@ final class Commentary {
     private static String cleanUrl = "", hdrUa = ""; private static java.util.Map<String, String> hdrs = new java.util.HashMap<>();
     private static int attempt, gen;
     private static volatile int bufMs; private static volatile long readyAt; private static boolean polling;
-    private static volatile boolean lastFull;   /* the last load was a film-style full-screen one (a preview or trailer is not) */
+    private static volatile boolean lastFull, liveOn;   /* liveOn: the channel playing is a live one (whether or not a commentary is chosen yet) */   /* the last load was a film-style full-screen one (a preview or trailer is not) */
     private static boolean wanted;   /* a live channel is open and the commentary should be playing with it */
 
     private static void run(Runnable r) { if (Looper.myLooper() == Looper.getMainLooper()) r.run(); else ui.post(r); }
@@ -65,8 +65,14 @@ final class Commentary {
 
     /* a preview taken over by the player as it plays: no load, so the commentary is told here */
     static void onAdopt(boolean live) {
-        wanted = live && !url.isEmpty();
-        if (wanted) begin(); else stop();
+        lastFull = true; liveOn = live;
+        run(Commentary::refresh);
+    }
+    /* what should be playing now: a commentary needs a live channel open full screen AND a stream chosen, in whatever order
+       the two came (a stream chosen after the channel opened used to wait for the next channel to start) */
+    private static void refresh() {
+        wanted = liveOn && lastFull && !url.isEmpty();
+        if (wanted) { if (state == 0 || state == 3) begin(); } else if (state != 0) stop();
     }
     static String error() { return error; }
 
@@ -75,24 +81,21 @@ final class Commentary {
         final String nu = u == null ? "" : u; delayMs = Math.max(0, Math.min(DelayLine.MAX_MS, delayMs0)); origPct = Math.max(0, Math.min(100, origPct0)); commPct = Math.max(0, Math.min(100, commPct0));
         final boolean changed = !nu.equals(url); url = nu; delay.setDelayMs(delayMs);
         run(() -> { if (ap != null) ap.setVolume(commPct / 100f); VideoPlane.applyVolume();
-            if (changed || state == 3) { if (nu.isEmpty()) stop(); else if (wanted) begin(); } });
+            if (changed || state == 3) { if (nu.isEmpty()) stop(); else { wanted = liveOn && lastFull; if (wanted) begin(); } } });
     }
     static void setDelay(int ms) { delayMs = Math.max(0, Math.min(DelayLine.MAX_MS, ms)); delay.setDelayMs(delayMs); }
 
     /* the channel's own player was loaded: a live one opened full screen starts the commentary with it, anything else ends it */
     static void onVideoLoad(boolean live, boolean fullScreen) {
-        lastFull = fullScreen;
-        wanted = live && fullScreen && !url.isEmpty();
-        if (wanted) begin(); else stop();
+        lastFull = fullScreen; liveOn = live;
+        run(() -> { wanted = liveOn && lastFull && !url.isEmpty(); if (wanted) begin(); else stop(); });
     }
     /* the source was marked live AFTER its load (video_set_live comes after video_load, so the load itself said "not live") */
     static void onLive(boolean live) {
-        run(() -> {
-            wanted = live && lastFull && !url.isEmpty();
-            if (wanted) { if (state == 0 || state == 3) begin(); } else stop();
-        });
+        liveOn = live;
+        run(Commentary::refresh);
     }
-    static void onVideoUnload() { wanted = false; stop(); }
+    static void onVideoUnload() { liveOn = false; wanted = false; stop(); }
 
     private static void ensure() {
         if (ap != null) return; Context a = MainActivity.self; if (a == null) return;

@@ -72,13 +72,13 @@ static const char *art_of(const LiveCh *it) { return it->logo[0] ? it->logo : it
 static void tab_free(Tab *t) { free(t->p); free(t->own); memset(t, 0, sizeof *t); }
 static Tab *tab_new(const char *name, int n) { if (H.ntab >= MAXTAB || n <= 0) return NULL; Tab *t = &H.tab[H.ntab]; memset(t, 0, sizeof *t); t->p = malloc(sizeof(LiveCh *) * (size_t)n); if (!t->p) return NULL; snprintf(t->name, sizeof t->name, "%s", name); H.ntab++; return t; }
 static void tab_items(const char *name, const ItemList *l) { /* the pinned or recent ones: their own small copies */
-  Tab *t = tab_new(name, l->n); if (!t) return; t->own = malloc(sizeof(LiveCh) * (size_t)l->n); if (!t->own) { H.ntab--; free(t->p); return; }
+  Tab *t = tab_new(name, l->n > 0 ? l->n : 1); if (!t) return; t->own = malloc(sizeof(LiveCh) * (size_t)(l->n > 0 ? l->n : 1)); if (!t->own) { H.ntab--; free(t->p); return; }
   for (int i = 0; i < l->n; i++) { LiveCh *c = &t->own[i]; memset(c, 0, sizeof *c); snprintf(c->id, sizeof c->id, "%s", l->items[i].id); snprintf(c->type, sizeof c->type, "%s", l->items[i].type); snprintf(c->name, sizeof c->name, "%s", l->items[i].name);
     snprintf(c->logo, sizeof c->logo, "%s", l->items[i].logo); snprintf(c->poster, sizeof c->poster, "%s", l->items[i].poster[0] ? l->items[i].poster : l->items[i].background); t->p[t->n++] = c; } }
 static int cmp_name(const void *a, const void *b) { return strcasecmp((*(const LiveCh *const *)a)->name, (*(const LiveCh *const *)b)->name); }
 /* ---- search: a tab of its own, filled from what is typed on the TV's keyboard. Every channel is already here (the
    "All channels" tab), so it asks the network for nothing and the matches follow each key ---- */
-static struct { int at, all, editing, sys; char q[64]; Osk osk; } SQ = { -1, -1, 0, 0, "", { 0 } }; /* sys: typed on the system's keyboard (else the app's own) */ /* at/all: the Search tab's and the All channels tab's places (-1 none) */
+static struct { int at, all, editing, sys; char q[64]; Osk osk; } SQ = { -1, -1, 0, 0, "", { 0 } }; static int favAt = -1; /* the Favorites tab's place (beside Search); -1: none */ /* sys: typed on the system's keyboard (else the app's own) */ /* at/all: the Search tab's and the All channels tab's places (-1 none) */
 static const char *ci_find(const char *h, const char *n) { size_t m = strlen(n); if (!m) return h; for (; *h; h++) if (!strncasecmp(h, n, m)) return h; return NULL; }
 static void search_refill(void) { /* the channels whose name holds what is typed: those where a word starts with it first */
   if (SQ.at < 0 || SQ.all < 0 || SQ.at >= H.ntab || SQ.all >= H.ntab) return; Tab *st = &H.tab[SQ.at]; const Tab *all = &H.tab[SQ.all]; st->n = 0; if (!SQ.q[0]) return;
@@ -99,15 +99,15 @@ static void build(void) {
   for (int i = 0; i < H.ntab; i++) tab_free(&H.tab[i]); H.ntab = 0;
   int tot = 0; for (int c = 0; c < live_catalogs(); c++) { int n = live_catalog(c, NULL, NULL); if (n > 0) tot += n; }
   SQ.at = -1; SQ.all = -1; if (tot > 0 && tab_new(T("Search"), tot)) SQ.at = H.ntab - 1; /* (first: its results are filled once the channels are in) */
+  favAt = -1; { ItemList fp; int np = live_pins(&fp); if (tot > 0 || np > 0) { int before = H.ntab; tab_items(T("Favorites"), &fp); if (H.ntab > before) favAt = before; } itemlist_clear(&fp); } /* Favorites: beside Search, always there (empty, it says how to add one) */
   Tab *all = tab_new(T("All channels"), tot); /* every catalog's channels, catalog after catalog (pointers: nothing copied) */
   if (all) for (int c = 0; c < live_catalogs(); c++) { const LiveCh *ch; int n = live_catalog(c, NULL, &ch); for (int i = 0; i < n; i++) all->p[all->n++] = &ch[i]; }
   int allAt = all ? H.ntab - 1 : -1; SQ.all = allAt; search_refill();
-  ItemList p; if (live_pins(&p)) tab_items(T("Favorites"), &p); itemlist_clear(&p);
   ItemList r; if (live_recent(&r)) tab_items(T("Recent"), &r); itemlist_clear(&r);
   for (int c = 0; c < live_catalogs(); c++) { const char *tt; const LiveCh *ch; char b[96]; int n = live_catalog(c, &tt, &ch); if (n <= 0) continue; Tab *t = tab_new(short_name(tt, b, sizeof b), n); if (t) for (int i = 0; i < n; i++) t->p[t->n++] = &ch[i]; }
   if (allAt >= 0 && H.tab[allAt].n > 1) { Tab *az = tab_new("A–Z", H.tab[allAt].n); if (az) { memcpy(az->p, H.tab[allAt].p, sizeof(LiveCh *) * (size_t)H.tab[allAt].n); az->n = H.tab[allAt].n; qsort(az->p, (size_t)az->n, sizeof(LiveCh *), cmp_name); } }
   H.liveN = tot;
-  H.cur = SQ.at == 0 && H.ntab > 1 ? 1 : 0; H.idx = 0; /* (opens on All channels, the search one beside it) */ for (int i = 0; i < H.ntab; i++) if (keepTab[0] && !strcmp(H.tab[i].name, keepTab)) H.cur = i;
+  H.cur = allAt >= 0 ? allAt : SQ.at == 0 && H.ntab > 1 ? 1 : 0; H.idx = 0; /* (opens on All channels, the search one beside it) */ for (int i = 0; i < H.ntab; i++) if (keepTab[0] && !strcmp(H.tab[i].name, keepTab)) H.cur = i;
   if (keepId[0] && H.cur < H.ntab) for (int i = 0; i < H.tab[H.cur].n; i++) if (!strcmp(H.tab[H.cur].p[i]->id, keepId)) { H.idx = i; break; }
   if (!keepId[0] && H.playing[0] && H.cur < H.ntab) for (int i = 0; i < H.tab[H.cur].n; i++) if (!strcmp(H.tab[H.cur].p[i]->id, H.playing)) { H.idx = i; break; } /* opened over a channel: on it */
 }
@@ -182,7 +182,7 @@ int hub_key(int k) {
     return 1; }
   if (k == K_BACK && H.zone == 0 && H.ntab) { H.zone = 1; H.okDown = 0; sound_focus(); return 1; } /* Back on the channels: up to the catalogs first */
   if (k == K_BACK || (k == K_YELLOW && H.inPlayer)) { hub_close(); return 1; } /* (on the catalogs: away; the yellow key brought it over the picture: it takes it away too) */
-  if (k == K_GREEN) { const LiveCh *f = focused(); if (f) { Item one; live_item(f, &one); const Item *it = &one; int on = !live_pinned(it->id); live_pin(it, on); toast(T(on ? "Added to favorites" : "Removed from favorites"), 1600, NULL); sound_play(SND_TOGGLE); build(); } return 1; }
+  if (k == K_GREEN) { const LiveCh *f = focused(); if (f) { Item one; live_item(f, &one); const Item *it = &one; int on = !live_pinned(it->id); live_pin(it, on); toast(T(on ? "Added to favorites" : "Removed from favorites"), 1600, NULL); sound_play(SND_TOGGLE); build(); { const Tab *ct = cur_tab(); if (!ct || !ct->n) H.zone = 1; } } return 1; }
   if (H.zone == 1) { /* the tabs */
     if (k == K_LEFT || k == K_RIGHT) { int d = app_mirror_key(k) == K_RIGHT ? 1 : -1; if (H.cur + d >= 0 && H.cur + d < H.ntab) { H.cur += d; H.idx = 0; tween_set(&H.gridY, 0); timer_start(&H.swap, 0.6f); focus_moved(); sound_focus(); } return 1; }
     if (H.cur == SQ.at && SQ.at >= 0 && (k == K_OK || (k == K_DOWN && !n))) { search_start(); return 1; } /* (on the Search tab: OK types; Down types too when nothing is found yet) */
@@ -403,7 +403,8 @@ static void hub_draw_body(void) {
       if (!hskip("tiles")) tile(l->p[i], x, y, isf, k, H.inPlayer ? !strcmp(l->p[i]->id, H.playing) : !strcmp(l->p[i]->id, lpk_full_id()));
       gfx_offset_pop(); gfx_opacity_pop(); hit_add(x, y, TW, TH, tile_focus, NULL, i, 0); } }
   { static XLine xl; static WlSlot ws; static unsigned gen; static int had; int isSearch = SQ.at >= 0 && H.cur == SQ.at, empty = (!l || !l->n) && !typing; if (had && empty) gen++; had = !empty; /* (a light line over it while the list comes, core/waitlines) */
-    if (empty && isSearch) { text_draw(T(SQ.q[0] ? "No channels found" : "Press OK to search the channels"), SB_W / 2, GRID_TOP + 70, 27, 600, WHITE_A(170), 0, SB_W - 240, ALIGN_CENTER); xl.cur[0] = xl.old[0] = 0; }
+    if (empty && favAt >= 0 && H.cur == favAt) { text_draw(T("No favorites yet: press the green key on a channel"), SB_W / 2, GRID_TOP + 70, 27, 600, WHITE_A(170), 0, SB_W - 240, ALIGN_CENTER); xl.cur[0] = xl.old[0] = 0; }
+    else if (empty && isSearch) { text_draw(T(SQ.q[0] ? "No channels found" : "Press OK to search the channels"), SB_W / 2, GRID_TOP + 70, 27, 600, WHITE_A(170), 0, SB_W - 240, ALIGN_CENTER); xl.cur[0] = xl.old[0] = 0; }
     else if (empty) xline_draw_w(&xl, xline_wait(&ws, gen, T("Loading channels…"), 1, WL_LIVE, WL_ACT_NONE, 0), SB_W / 2, GRID_TOP + 80, 27, 600, 0, WHITE_A(170), 0, ALIGN_CENTER); else xl.cur[0] = xl.old[0] = 0; }
   gfx_clip_pop();
   if (out) { gfx_offset_pop(); gfx_scale_pop(); }
