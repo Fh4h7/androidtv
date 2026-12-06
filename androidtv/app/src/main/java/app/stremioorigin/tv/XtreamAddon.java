@@ -16,6 +16,7 @@ import java.util.*;
      /catalog/tv/xt_<cat>.json            its channels                    (at most MAX_CH: the app keeps no more per catalog)
      /catalog/movie/xtm_<cat>.json        its films, newest first          (xtm_more: the categories past the cap)
      /catalog/series/xts_<cat>.json       its series, newest first          (xts_more likewise)
+     /catalog/<type>/<xt_|xtm_|xts_>search/search=<word>.json   the app's search page: titles holding the word (the one that starts with it first)
      /meta/tv/xt:<id>.json                one channel
      /meta/movie/xt:m:<id>.json           one film, with its story, genres, cast and picture
      /meta/series/xt:s:<id>.json          one series, with every episode (season, number, title, picture, date)
@@ -210,7 +211,10 @@ final class XtreamAddon {
         b.append("{\"id\":\"").append(ID).append("\",\"version\":\"1.1.0\",\"name\":\"IPTV\",\"description\":\"Your IPTV subscription (Xtream): live channels, films and series\",\"resources\":[\"catalog\",\"meta\",\"stream\"],\"types\":[\"tv\",\"movie\",\"series\"],\"idPrefixes\":[\"")
          .append(PREFIX).append("\"],\"catalogs\":[");
         int k = 0;
-        k = catalogsOf(b, k, cs, "tv", "xt_"); k = catalogsOf(b, k, vc, "movie", "xtm_"); catalogsOf(b, k, sc, "series", "xts_");
+        k = catalogsOf(b, k, cs, "tv", "xt_"); k = catalogsOf(b, k, vc, "movie", "xtm_"); k = catalogsOf(b, k, sc, "series", "xts_");
+        /* one search per kind: it needs a word (isRequired), so the app asks it only from its search page, never as a row or a list */
+        String[][] se = { { "tv", "xt_search", "IPTV \u00b7 Live TV" }, { "movie", "xtm_search", "IPTV \u00b7 Movies" }, { "series", "xts_search", "IPTV \u00b7 Series" } };
+        for (String[] x : se) b.append(k++ > 0 ? "," : "").append("{\"type\":\"").append(x[0]).append("\",\"id\":\"").append(x[1]).append("\",\"name\":\"").append(x[2]).append("\",\"extra\":[{\"name\":\"search\",\"isRequired\":true}]}");
         return b.append("]}").toString();
     }
     private static int catalogsOf(StringBuilder b, int k, List<Cat> cs, String type, String pre) {
@@ -224,6 +228,28 @@ final class XtreamAddon {
         if (type.equals("tv")) { List<Ch> l = catalogChannels(catalogId); int n = Math.min(MAX_CH, l.size()); for (int i = 0; i < n; i++) b.append(i > 0 ? "," : "").append(meta(l.get(i), null)); }
         else { boolean series = type.equals("series"); List<Vid> l = catalogVids(series, catalogId); int n = Math.min(MAX_CH, l.size()); for (int i = 0; i < n; i++) b.append(i > 0 ? "," : "").append(card(l.get(i), series)); }
         return b.append("],\"cacheMaxAge\":300}").toString();
+    }
+    /* 0 the name starts with the word (or a word of it does), 1 it holds it, -1 it does not */
+    private static int rank(String name, String needle) {
+        String n = name == null ? "" : name.toLowerCase(Locale.ROOT); int at = n.indexOf(needle); if (at < 0) return -1;
+        return at == 0 || !Character.isLetterOrDigit(n.charAt(at - 1)) ? 0 : 1;
+    }
+    private static final int MAX_FOUND = 60;
+    /* a search for a word in the channels, the films or the series of the account (the categories it keeps: the adult ones stay out) */
+    private String searchCatalog(String type, String query) throws Exception {
+        String needle = query == null ? "" : query.trim().toLowerCase(Locale.ROOT); StringBuilder b = new StringBuilder("{\"metas\":[");
+        if (!needle.isEmpty()) {
+            if (type.equals("tv")) {
+                Set<String> ok = new HashSet<>(); for (Cat c : cats()) ok.add(c.id); List<Ch> a = new ArrayList<>(), z = new ArrayList<>();
+                for (Ch c : chans("*", null)) { if (!ok.contains(c.catId)) continue; int r = rank(c.name, needle); if (r == 0) a.add(c); else if (r == 1) z.add(c); }
+                a.addAll(z); for (int i = 0; i < Math.min(MAX_FOUND, a.size()); i++) b.append(i > 0 ? "," : "").append(meta(a.get(i), null));
+            } else {
+                boolean series = type.equals("series"); Set<String> ok = new HashSet<>(); for (Cat c : series ? serCats() : vodCats()) ok.add(c.id); List<Vid> a = new ArrayList<>(), z = new ArrayList<>();
+                for (Vid v : vids(series, "*", null)) { if (!ok.contains(v.catId)) continue; int r = rank(v.name, needle); if (r == 0) a.add(v); else if (r == 1) z.add(v); }
+                a.addAll(z); for (int i = 0; i < Math.min(MAX_FOUND, a.size()); i++) b.append(i > 0 ? "," : "").append(card(a.get(i), series));
+            }
+        }
+        return b.append("],\"cacheMaxAge\":60}").toString();
     }
     private String stream(String id) {
         String first = src.ext(), second = first.equals("ts") ? "m3u8" : "ts";
@@ -267,7 +293,10 @@ final class XtreamAddon {
         String type = seg[2]; if (!type.equals("tv") && !type.equals("movie") && !type.equals("series")) return null;
         String id = dec(seg[3]); if (id.endsWith(".json")) id = id.substring(0, id.length() - 5);
         switch (seg[1]) {
-            case "catalog": return catalog(type, id);
+            case "catalog": {
+                if (id.endsWith("_search")) { String q = ""; if (seg.length > 4) { String e = dec(seg[4]); if (e.endsWith(".json")) e = e.substring(0, e.length() - 5); for (String part : e.split("&")) if (part.startsWith("search=")) q = part.substring(7); }
+                    return searchCatalog(type, q); }
+                return catalog(type, id); }
             case "stream":
                 if (type.equals("movie")) return id.startsWith(MOVIE_PREFIX) ? filmStream(id.substring(MOVIE_PREFIX.length())) : null;
                 if (type.equals("series")) return id.startsWith(SERIES_PREFIX) ? episodeStream(id.substring(SERIES_PREFIX.length())) : null;
