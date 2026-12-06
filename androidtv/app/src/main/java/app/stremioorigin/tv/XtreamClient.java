@@ -70,4 +70,14 @@ final class XtreamClient {
     JSONArray liveCategories() throws Exception { return new JSONArray(fetch(api("get_live_categories"))); }
     /* categoryId null: every channel of the account */
     JSONArray liveStreams(String categoryId) throws Exception { return new JSONArray(fetch(api("get_live_streams") + (categoryId == null ? "" : "&category_id=" + enc(categoryId)))); }
+
+    /* Video-on-demand endpoints. Keep these separate from live streams: Xtream panels use
+       different actions and different URL roots for movies, series and live TV. */
+    JSONArray movieCategories() throws Exception { return new JSONArray(fetch(api("get_vod_categories"))); }
+    JSONArray seriesCategories() throws Exception { return new JSONArray(fetch(api("get_series_categories"))); }
+    JSONArray movies(String categoryId) throws Exception { return new JSONArray(fetch(api("get_vod_streams") + (categoryId == null ? "" : "&category_id=" + enc(categoryId)))); }
+    JSONArray series(String categoryId) throws Exception { return new JSONArray(fetch(api("get_series") + (categoryId == null ? "" : "&category_id=" + enc(categoryId)))); }
+    JSONObject seriesInfo(String seriesId) throws Exception { return new JSONObject(fetch(api("get_series_info") + "&series_id=" + enc(seriesId))); }
+    String movieUrl(String streamId, String extension) { return base + "/movie/" + enc(user) + "/" + enc(pass) + "/" + streamId + "." + (extension == null || extension.isEmpty() ? "mp4" : extension); }
+    String episodeUrl(String episodeId, String extension) { return base + "/series/" + enc(user) + "/" + enc(pass) + "/" + episodeId + "." + (extension == null || extension.isEmpty() ? "mp4" : extension); }
 }
