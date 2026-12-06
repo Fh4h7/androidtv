@@ -77,7 +77,7 @@ static void fetch_manifest(int port) { char u[96]; curPort = port; snprintf(u, s
 
 void iptv_boot(void) {
   iptv_comment_apply();
-  if (store_get("commList", "")[0]) iptv_list_load(store_get("commList", ""));   /* (the commentary list is ready when a channel opens) */   /* (the player gets the commentary settings whether or not there is an account) */
+  if (iptv_lists_n()) iptv_lists_reload();   /* (the commentary lists are ready when a channel opens) */   /* (the player gets the commentary settings whether or not there is an account) */
   if (!iptv_configured()) return;
   int port = iptv_plat_start(store_get("iptvServer", ""), store_get("iptvUser", ""), store_get("iptvPass", ""), hide_adult());
   if (!port) { fprintf(stderr, "[iptv] the local addon did not start\n"); return; }
@@ -113,7 +113,53 @@ void iptv_forget(void) {
 /* ---- the commentary list ---- */
 static struct { char *text; char **name, **url, **group; int n; } LST;
 static void list_free(void) { free(LST.text); free(LST.name); free(LST.url); free(LST.group); memset(&LST, 0, sizeof LST); }
-void iptv_list_load(const char *url) { list_free(); if (url && *url) store_set("commList", url); iptv_plat_list_load(url ? url : ""); }
+/* ---- the commentary lists' sources: kept as "commLists" (one per line); "commList" keeps the first (older builds, and the player's check that there is one) ---- */
+static char SRC[IPTV_MAX_LISTS][300]; static int nsrc; static char srcKey[IPTV_MAX_LISTS * 301 + 1]; static int srcInit;
+static void srcs_sync(void) {   /* what the store holds now (a profile switch changes it under us); an older build's single list is taken as the first */
+  const char *all = store_get("commLists", ""); if (!all[0]) all = store_get("commList", "");
+  if (srcInit && !strcmp(all, srcKey)) return; srcInit = 1; snprintf(srcKey, sizeof srcKey, "%s", all); nsrc = 0;
+  for (const char *p = all; *p && nsrc < IPTV_MAX_LISTS; ) { size_t l = strcspn(p, "\n"); if (l && l < sizeof SRC[0]) { memcpy(SRC[nsrc], p, l); SRC[nsrc][l] = 0; nsrc++; } p += l; if (*p == '\n') p++; }
+}
+static void srcs_save(void) {
+  char all[IPTV_MAX_LISTS * 301 + 1]; size_t o = 0; all[0] = 0;
+  for (int i = 0; i < nsrc; i++) o += (size_t)snprintf(all + o, sizeof all - o, "%s%s", i ? "\n" : "", SRC[i]);
+  store_set("commLists", all); store_set("commList", nsrc ? SRC[0] : ""); snprintf(srcKey, sizeof srcKey, "%s", all);
+}
+int iptv_lists_n(void) { srcs_sync(); return nsrc; }
+const char *iptv_lists_src(int i) { srcs_sync(); return i >= 0 && i < nsrc ? SRC[i] : ""; }
+void iptv_lists_name(int i, char *out, size_t cap) {   /* a file: its name (the app's copy keeps the picked file's name after "commentary_<number>_"); a link: its last part, else its host; no extension */
+  const char *s = iptv_lists_src(i); char t[300] = ""; const char *b = s;
+  if (!strncmp(s, "file://", 7) || s[0] == '/') { const char *sl = strrchr(s, '/'); b = sl ? sl + 1 : s;
+    if (!strncmp(b, "commentary_", 11)) { const char *q = b + 11; while (isdigit((unsigned char)*q)) q++; if (q > b + 11 && *q == '_') b = q + 1; }
+    snprintf(t, sizeof t, "%s", b); }
+  else if (!strncmp(s, "http", 4)) { const char *h = strstr(s, "://"); h = h ? h + 3 : s; const char *path = strchr(h, '/'); size_t pl = path ? strcspn(path, "?#") : 0;
+    while (pl > 1 && path[pl - 1] == '/') pl--;
+    if (path && pl > 1) { const char *e = path + pl, *st = e; while (st > path && st[-1] != '/') st--; snprintf(t, sizeof t, "%.*s", (int)(e - st), st); }
+    if (!t[0]) snprintf(t, sizeof t, "%.*s", (int)strcspn(h, "/?#"), h); }
+  else snprintf(t, sizeof t, "%s", s);
+  char *d = strrchr(t, '.'); if (d && d != t && strlen(d) <= 5) *d = 0;
+  if (!t[0]) snprintf(t, sizeof t, "%s", "List");
+  snprintf(out, cap, "%s", t);
+}
+void iptv_lists_reload(void) {
+  list_free(); srcs_sync(); if (!nsrc) return;
+  char all[IPTV_MAX_LISTS * 301 + 1]; size_t o = 0; all[0] = 0; for (int i = 0; i < nsrc; i++) o += (size_t)snprintf(all + o, sizeof all - o, "%s%s", i ? "\n" : "", SRC[i]);
+  iptv_plat_list_load(all);   /* (the platform reads each line as one source, into the one list) */
+}
+int iptv_lists_add(const char *src) {
+  srcs_sync(); char s[300]; snprintf(s, sizeof s, "%s", src ? src : ""); size_t n = strlen(s);
+  while (n && isspace((unsigned char)s[n - 1])) s[--n] = 0; char *p = s; while (*p && isspace((unsigned char)*p)) p++;
+  if (!*p || strchr(p, '\n')) return 0;
+  for (int i = 0; i < nsrc; i++) if (!strcmp(SRC[i], p)) return 2;
+  if (nsrc >= IPTV_MAX_LISTS) return -1;
+  snprintf(SRC[nsrc++], sizeof SRC[0], "%s", p); srcs_save(); iptv_lists_reload(); return 1;
+}
+void iptv_lists_remove(int i) {
+  srcs_sync(); if (i < 0 || i >= nsrc) return;
+  if (SRC[i][0] == '/' && strstr(SRC[i], "/data/commentary")) remove(SRC[i]);   /* (the copy the app made of a picked file: nothing else is ever deleted) */
+  for (int k = i; k + 1 < nsrc; k++) memcpy(SRC[k], SRC[k + 1], sizeof SRC[0]); nsrc--; srcs_save(); iptv_lists_reload();
+}
+void iptv_list_load(const char *url) { if (url && *url && iptv_lists_add(url) == 1) return; iptv_lists_reload(); }
 int iptv_list_state(char *why, size_t cap) {
   if (why && cap) why[0] = 0; char w[200] = ""; int s = iptv_plat_list_state(w, sizeof w);
   if (s == 2 && !LST.n) {   /* (the lines taken once, split in place) */

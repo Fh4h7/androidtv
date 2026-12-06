@@ -11,8 +11,8 @@ import java.io.FileNotFoundException;
 
 /* Hands the downloaded update (<cache>/update.apk) to the system's installer, read-only, to the one it was granted to. */
 public class ApkProvider extends ContentProvider {
-    static final String AUTH = "app.stremioorigin.tv.apk";
-    @Override public boolean onCreate() { return true; }
+    static String AUTH = "app.stremioorigin.tv.apk"; /* (set from the package name when the provider starts: two builds with their own package names no longer share one authority) */
+    @Override public boolean onCreate() { AUTH = getContext().getPackageName() + ".apk"; return true; }
     @Override public String getType(Uri u) { return "application/vnd.android.package-archive"; }
     @Override public ParcelFileDescriptor openFile(Uri u, String mode) throws FileNotFoundException {
         return ParcelFileDescriptor.open(new File(getContext().getCacheDir(), "update.apk"), ParcelFileDescriptor.MODE_READ_ONLY);

@@ -24,8 +24,15 @@ void iptv_forget(void);                         /* the account and its addon rem
 int  iptv_owns_url(const char *url);            /* an address of the IPTV account's own server (its /live/ streams): live.c does not pre-check these, the player is the check */
 void iptv_merge(cJSON *addons);                 /* adds the account's addon entry to a list of addons (the list is changed); a no-op without one */
 
-/* ---- the commentary list (an M3U) ---- */
-void iptv_list_load(const char *url);
+/* ---- the commentary lists (M3U files or links: up to IPTV_MAX_LISTS, all read into the one list below) ---- */
+#define IPTV_MAX_LISTS 8
+int  iptv_lists_n(void);                                  /* the lists kept (their sources: a link or a file's path) */
+const char *iptv_lists_src(int i);                        /* list i's source ("" when there is none) */
+void iptv_lists_name(int i, char *out, size_t cap);       /* list i's name for the screens: the file's own name, or the last part of its link */
+int  iptv_lists_add(const char *src);                     /* keeps one more and reads them all again: 1 added, 2 already there, 0 empty, -1 as many as can be kept */
+void iptv_lists_remove(int i);                            /* takes list i away (a file the app copied in is deleted) and reads the rest again */
+void iptv_lists_reload(void);                             /* reads every kept list again (the screens then poll iptv_list_state) */
+void iptv_list_load(const char *url);                     /* as before for one address: kept with the others (never twice), then every list read; "" or NULL: all read again */
 int  iptv_list_state(char *why, size_t cap);    /* 0 not started, 1 loading, 2 loaded, -1 failed (why) */
 int  iptv_list_n(void);
 const char *iptv_list_name(int i), *iptv_list_url(int i), *iptv_list_group(int i);

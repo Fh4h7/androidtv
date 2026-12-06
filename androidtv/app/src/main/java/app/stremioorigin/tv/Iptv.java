@@ -32,7 +32,7 @@ final class Iptv {
                 for (int i = 0; i < a.length(); i++) { JSONObject o = a.optJSONObject(i); if (o == null) continue; String id = o.optString("stream_id"); if (id.isEmpty()) continue;
                     l.add(new XtreamAddon.Ch(id, o.optString("name"), o.optString("stream_icon"), o.optString("category_id"))); } return l; }
             public String url(String id, String ext) { return c.liveUrl(id, ext); }
-            public String ext() { return c.ext; }
+            public String ext() { return "ts"; }
             /* films and series: the same account's other lists (XtreamParse reads what the panel answers) */
             public List<XtreamAddon.Cat> vodCategories() throws Exception { return XtreamParse.cats(c.vodCategories()); }
             public List<XtreamAddon.Vid> vodStreams(String cat) throws Exception { return XtreamParse.list(c.vodStreams(cat), false); }

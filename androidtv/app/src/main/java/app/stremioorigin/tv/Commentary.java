@@ -65,7 +65,7 @@ final class Commentary {
 
     /* a preview taken over by the player as it plays: no load, so the commentary is told here */
     static void onAdopt(boolean live) {
-        lastFull = true; liveOn = live;
+        lastFull = true; liveOn = live; stopTok++;
         run(Commentary::refresh);
     }
     /* what should be playing now: a commentary needs a live channel open full screen AND a stream chosen, in whatever order
@@ -87,15 +87,28 @@ final class Commentary {
 
     /* the channel's own player was loaded: a live one opened full screen starts the commentary with it, anything else ends it */
     static void onVideoLoad(boolean live, boolean fullScreen) {
-        lastFull = fullScreen; liveOn = live;
-        run(() -> { wanted = liveOn && lastFull && !url.isEmpty(); if (wanted) begin(); else stop(); });
+        lastFull = fullScreen; liveOn = live; stopTok++;
+        run(() -> {
+            wanted = liveOn && lastFull && !url.isEmpty();
+            /* a commentary already playing goes on when the channel's player loads again (a stall recovered, the live edge rejoined, another
+               channel zapped to). It was started again each time: its buffer and the sound held by the time shift were emptied, so it fell
+               silent for the whole shift, just when the channel itself had hiccuped (that was the stutter, and the buffer going to zero) */
+            if (wanted) { if (state == 0 || state == 3) begin(); }
+            else if (state != 0) stopSoon();   /* (not live yet, maybe: video_set_live comes after the load; onLive then keeps it) */
+        });
+    }
+    private static int stopTok;
+    /* the commentary ends in a moment, unless a live channel is open again by then (a reload is an unload and a load close together) */
+    private static void stopSoon() {
+        final int t = ++stopTok;
+        ui.postDelayed(() -> { if (t == stopTok && !(liveOn && lastFull && !url.isEmpty())) stop(); }, 1500);
     }
     /* the source was marked live AFTER its load (video_set_live comes after video_load, so the load itself said "not live") */
     static void onLive(boolean live) {
         liveOn = live;
         run(Commentary::refresh);
     }
-    static void onVideoUnload() { liveOn = false; wanted = false; stop(); }
+    static void onVideoUnload() { liveOn = false; wanted = false; run(() -> { if (state != 0) stopSoon(); }); }
 
     private static void ensure() {
         if (ap != null) return; Context a = MainActivity.self; if (a == null) return;
@@ -106,7 +119,8 @@ final class Commentary {
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON).setEnableDecoderFallback(true);
         DefaultTrackSelector sel = new DefaultTrackSelector(a);
         sel.setParameters(sel.buildUponParameters().setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, true).setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).setTunnelingEnabled(false));
-        DefaultLoadControl lc = new DefaultLoadControl.Builder().setBufferDurationsMs(4000, 15000, 1000, 2000).setTargetBufferBytes(4 * 1024 * 1024).build();
+        /* a longer buffer: a gap in the stream comes out again after the time shift, so it is better filled ahead (the start waits are hidden by the shift) */
+        DefaultLoadControl lc = new DefaultLoadControl.Builder().setBufferDurationsMs(15000, 40000, 2500, 5000).setTargetBufferBytes(16 * 1024 * 1024).setPrioritizeTimeOverSizeThresholds(true).build();
         DefaultHttpDataSource.Factory http = new DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true).setUserAgent("StremioOrigin/1.1 (Android TV)").setConnectTimeoutMs(20000).setReadTimeoutMs(30000);
         ap = new ExoPlayer.Builder(a, rf).setTrackSelector(sel).setLoadControl(lc).setMediaSourceFactory(new DefaultMediaSourceFactory(new DefaultDataSource.Factory(a, http))).build();
         /* no audio focus of its own: the channel's player holds it (a second holder would make each pause the other) */

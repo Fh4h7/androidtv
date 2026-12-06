@@ -18,8 +18,9 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { R_SERVER, R_USER, R_PASS, R_KB, R_ADULT, R_CONNECT, R_NLIVE, R_NMOVIE, R_NSERIES, R_LIST, R_LOAD, R_FILE, R_FIND, R_PICK, R_SHIFT, R_ORIG, R_VOL, R_ON, R_FORGET, R_N };
+enum { R_SERVER, R_USER, R_PASS, R_KB, R_ADULT, R_CONNECT, R_NLIVE, R_NMOVIE, R_NSERIES, R_LIST, R_LOAD, R_FILE, R_LI0, R_LI1, R_LI2, R_LI3, R_LI4, R_LI5, R_LI6, R_LI7, R_FIND, R_PICK, R_SHIFT, R_ORIG, R_VOL, R_ON, R_FORGET, R_N };
 #define RH 68.0f
+#define IS_LI(r) ((r) >= R_LI0 && (r) < R_LI0 + IPTV_MAX_LISTS)   /* the rows of the commentary lists kept: OK takes one away */
 static struct {
   int foc, editing, fromLogin, hideAdult, sel, connBusy, listBusy, pickBusy;
   char server[200], user[100], pass[100], list[300], find[64], err[200], note[200];
@@ -34,13 +35,13 @@ static char *buf_of(int r, size_t *cap) {
   switch (r) { case R_SERVER: *cap = sizeof S.server; return S.server; case R_USER: *cap = sizeof S.user; return S.user; case R_PASS: *cap = sizeof S.pass; return S.pass;
     case R_LIST: *cap = sizeof S.list; return S.list; case R_FIND: *cap = sizeof S.find; return S.find; default: *cap = 0; return NULL; } }
 static int is_text(int r) { return r == R_SERVER || r == R_USER || r == R_PASS || r == R_LIST || r == R_FIND; }
-static int visible(int r) { if (r == R_NMOVIE || r == R_NSERIES) return 0; /* (films and series are not offered in this fork) */ if (r == R_FORGET || r == R_NLIVE) return iptv_configured(); if (r == R_FIND || r == R_PICK) return iptv_list_n() > 0 || store_get("commUrl", "")[0]; return 1; }
+static int visible(int r) { if (r == R_NMOVIE || r == R_NSERIES) return 0; /* (films and series are not offered in this fork) */ if (r == R_FORGET || r == R_NLIVE) return iptv_configured(); if (IS_LI(r)) return r - R_LI0 < iptv_lists_n(); if (r == R_FIND || r == R_PICK) return iptv_list_n() > 0 || store_get("commUrl", "")[0]; return 1; }
 static int num(const char *k, int def) { const char *v = store_get(k, ""); return v[0] ? atoi(v) : def; }
 static void put_num(const char *k, int v) { char b[16]; snprintf(b, sizeof b, "%d", v); store_set(k, b); }
 
 static void load_drafts(void) {
   snprintf(S.server, sizeof S.server, "%s", store_get("iptvServer", "")); snprintf(S.user, sizeof S.user, "%s", store_get("iptvUser", "")); snprintf(S.pass, sizeof S.pass, "%s", store_get("iptvPass", ""));
-  snprintf(S.list, sizeof S.list, "%s", store_get("commList", "")); S.hideAdult = strcmp(store_get("iptvHideAdult", "true"), "false") != 0; S.find[0] = 0; S.sel = -1;
+  S.list[0] = 0; S.hideAdult = strcmp(store_get("iptvHideAdult", "true"), "false") != 0; S.find[0] = 0; S.sel = -1;
   for (int i = 0; i < iptv_list_n(); i++) if (!strcmp(iptv_list_url(i), store_get("commUrl", ""))) S.sel = i;
 }
 static void choose(int i) {   /* the stream the commentary plays: chosen and switched on, the player told (it starts at once on a live channel) */
@@ -48,7 +49,7 @@ static void choose(int i) {   /* the stream the commentary plays: chosen and swi
 
 static void enter(const void *p) {
   memset(&S, 0, sizeof S); S.fromLogin = p == IPTV_FROM_LOGIN; S.editing = -1; for (int i = 0; i < 6; i++) S.cnt[i] = -1; load_drafts(); S.foc = R_SERVER;
-  if (S.list[0] && !iptv_list_n()) { iptv_list_load(S.list); S.listBusy = 1; }   /* (the kept list comes back by itself) */
+  if (iptv_lists_n() && !iptv_list_n()) { iptv_lists_reload(); S.listBusy = 1; }   /* (the kept lists come back by themselves) */
 }
 static void leave(void) { SDL_StopTextInput(); S.editing = -1; store_flush(); }
 
@@ -61,14 +62,24 @@ static void after_connect(void) {
   if (S.fromLogin) { app_splash_done = 0; splash_start(1, app_now()); topNav.idx = NAV_IPTV; app_go(SCR_IPTVTAB, NULL, 1); }   /* (the first start: on to the channels) */
   else snprintf(S.note, sizeof S.note, "%s", T("The channels are in the Live TV tab"));
 }
+static void add_list(const char *src) {   /* one more list kept (core/iptv.c reads them all again); what was typed is cleared once it is in */
+  int r = iptv_lists_add(src);
+  if (r == 1) { S.err[0] = 0; S.list[0] = 0; S.listBusy = 1; toast(T("List added"), 1800, NULL); }
+  else if (r == 2) snprintf(S.err, sizeof S.err, "%s", T("This list is already added"));
+  else if (r < 0) snprintf(S.err, sizeof S.err, "%s", T("As many lists as can be kept are added: remove one first"));
+  else snprintf(S.err, sizeof S.err, "%s", T("Enter the address or the file path of the commentary list"));
+}
 static void act(int r) {
   switch (r) {
     case R_KB: store_set("kbSystem", strcmp(store_get("kbSystem", "true"), "false") ? "false" : "true"); break;
     case R_ADULT: S.hideAdult = !S.hideAdult; store_set("iptvHideAdult", S.hideAdult ? "true" : "false"); break;
     case R_CONNECT: connect_now(); break;
-    case R_LOAD: if (!S.list[0]) { snprintf(S.err, sizeof S.err, "%s", T("Enter the address or the file path of the commentary list")); break; } S.err[0] = 0; iptv_list_load(S.list); S.listBusy = 1; break;
+    case R_LOAD: if (!S.list[0]) { snprintf(S.err, sizeof S.err, "%s", T("Enter the address or the file path of the commentary list")); break; }
+      add_list(S.list); break;
     case R_FILE: if (S.pickBusy) break; S.err[0] = 0; S.pickBusy = 1; iptv_pick_file(); break;
     case R_ON: if (!store_get("commUrl", "")[0]) { toast(T("Pick a commentary stream first"), 2200, NULL); break; } iptv_comment_toggle(); break;
+    case R_LI0: case R_LI1: case R_LI2: case R_LI3: case R_LI4: case R_LI5: case R_LI6: case R_LI7: {   /* a kept list taken away; the focus stays beside it */
+      int i = r - R_LI0; iptv_lists_remove(i); int n = iptv_lists_n(); S.foc = n > 0 ? R_LI0 + (i < n ? i : n - 1) : R_FILE; S.err[0] = 0; S.listBusy = n > 0; toast(T("List removed"), 1800, NULL); break; }
     case R_FORGET: iptv_forget(); load_drafts(); toast(T("IPTV account removed"), 2000, NULL); break;
     default: break; }
 }
@@ -82,7 +93,6 @@ static void adjust(int r, int d) {   /* Left / Right on a value row */
 static void done_editing(void) {
   int r = S.editing; S.editing = -1; SDL_StopTextInput(); osk_close(&S.osk);
   if (r == R_FIND && S.find[0] && iptv_list_n() > 0) { int i = iptv_list_find(S.find, -1, 1); if (i >= 0) choose(i); else toast(T("Nothing with that name in the list"), 2000, NULL); }
-  if (r == R_LIST) store_set("commList", S.list);
 }
 static int nextvis(int from, int d) { int r = from; for (int k = 0; k < R_N; k++) { r += d; if (r < 0 || r >= R_N) return from; if (visible(r)) return r; } return from; }
 static int key(int k) {
@@ -108,7 +118,7 @@ static void tick(float dt) {
   if (iptv_configured() && app_now() - S.cntAt > 1.0) { int c[6]; S.cntAt = app_now(); if (iptv_plat_counts(c)) for (int i = 0; i < 6; i++) S.cnt[i] = c[i]; }   /* (the lists are read in the background: asked again each second) */
   if (S.connBusy) { char why[200]; int st = iptv_connect_state(why, sizeof why); if (st == 2) { S.connBusy = 0; load_drafts(); after_connect(); } else if (st < 0) { S.connBusy = 0; snprintf(S.err, sizeof S.err, "%s", T(why)); } else if (st == 0) S.connBusy = 0; }
   if (S.pickBusy) { char pth[300]; int st = iptv_pick_state(pth, sizeof pth);
-    if (st == 2) { S.pickBusy = 0; S.err[0] = 0; snprintf(S.list, sizeof S.list, "%s", pth); store_set("commList", pth); iptv_list_load(pth); S.listBusy = 1; }   /* (the copy the app keeps: read like any list) */
+    if (st == 2) { S.pickBusy = 0; S.err[0] = 0; add_list(pth); }   /* (the copy the app keeps: one more list, read like any list) */
     else if (st < 0) { S.pickBusy = 0; snprintf(S.err, sizeof S.err, "%s", T(pth)); } else if (st == 0) S.pickBusy = 0; }   /* (0: the picker was closed without a file) */
   if (S.listBusy) { char why[200]; int st = iptv_list_state(why, sizeof why);
     if (st == 2) { S.listBusy = 0; for (int i = 0; i < iptv_list_n(); i++) if (!strcmp(iptv_list_url(i), store_get("commUrl", ""))) S.sel = i;
@@ -122,12 +132,14 @@ static void click_row(int r, int b) { (void)b; if (S.editing >= 0) return; S.foc
 
 static const char *label(int r) {
   switch (r) { case R_SERVER: return T("Server"); case R_USER: return T("User name"); case R_PASS: return T("Password"); case R_KB: return T("Keyboard"); case R_ADULT: return T("Hide adult categories"); case R_CONNECT: return T("Connect");
-    case R_LIST: return T("Commentary list (link or file path)"); case R_LOAD: return T("Load the list"); case R_FILE: return T("Choose an M3U file"); case R_FIND: return T("Find in the list"); case R_PICK: return T("Commentary stream");
+    case R_LIST: return T("Add a commentary list (link or file path)"); case R_LOAD: return T("Add the list"); case R_FILE: return T("Choose an M3U file"); case R_FIND: return T("Find in the list"); case R_PICK: return T("Commentary stream");
     case R_NLIVE: return T("Live channels"); case R_NMOVIE: return T("Movies"); case R_NSERIES: return T("Series");
     case R_SHIFT: return T("Time shift"); case R_ORIG: return T("The channel’s own sound"); case R_VOL: return T("Commentary sound"); case R_ON: return T("Commentary"); case R_FORGET: return T("Remove the IPTV account"); }
+  if (IS_LI(r)) { static char nm[IPTV_MAX_LISTS][110]; char *b = nm[r - R_LI0]; iptv_lists_name(r - R_LI0, b, sizeof nm[0]); return b; }
   return ""; }
 static void value(int r, char *o, size_t cap) {
   o[0] = 0;
+  if (IS_LI(r)) { snprintf(o, cap, "%s", T("Remove")); return; }
   switch (r) {
     case R_SERVER: snprintf(o, cap, "%s", S.server); break; case R_USER: snprintf(o, cap, "%s", S.user); break;
     case R_PASS: { size_t n = 0; for (const char *p = S.pass; *p; p++) if ((*p & 0xc0) != 0x80) n++; for (size_t i = 0; i < n && i + 4 < cap && i < 30; i++) { o[i * 3] = (char)0xe2; o[i * 3 + 1] = (char)0x80; o[i * 3 + 2] = (char)0xa2; o[i * 3 + 3] = 0; if (i * 3 + 7 >= cap) break; } break; }
@@ -143,7 +155,7 @@ static void value(int r, char *o, size_t cap) {
       if (shown < 0 && all < 0) snprintf(o, cap, "%s", T("Loading…")); else if (shown < 0) snprintf(o, cap, "%d", all);
       else if (all > shown) snprintf(o, cap, "%d  (%d %s)", shown, all - shown, T("hidden")); else snprintf(o, cap, "%d", shown); break; }
     case R_LOAD: if (S.listBusy) snprintf(o, cap, "%s", T("Loading…")); break;
-    case R_FILE: if (S.pickBusy) snprintf(o, cap, "%s", T("Choosing…")); else if (S.list[0] == '/') { const char *b = strrchr(S.list, '/'); snprintf(o, cap, "%s", b ? b + 1 : S.list); } break;
+    case R_FILE: if (S.pickBusy) snprintf(o, cap, "%s", T("Choosing…")); break;
     default: break; }
 }
 static void draw(void) {

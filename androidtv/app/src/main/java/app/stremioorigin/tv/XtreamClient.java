@@ -62,7 +62,7 @@ final class XtreamClient {
             status = str(ui, "status"); expires = str(ui, "exp_date"); maxConn = str(ui, "max_connections");
             if (!status.isEmpty() && !"Active".equalsIgnoreCase(status)) return "The subscription is " + status.toLowerCase(java.util.Locale.ROOT);
             String fm = ui.optJSONArray("allowed_output_formats") != null ? ui.optJSONArray("allowed_output_formats").toString() : "";
-            ext = fm.isEmpty() || fm.contains("m3u8") ? "m3u8" : fm.contains("ts") ? "ts" : "m3u8";
+            ext = fm.isEmpty() || fm.contains("ts") ? "ts" : "m3u8";
             return "";
         } catch (org.json.JSONException e) { return "This is not an Xtream server"; }
         catch (Exception e) { return "No connection to the server"; }

@@ -1998,24 +1998,39 @@ static void live_card_draw(void);
 /* ---- the commentary card: the Arabic (or any) commentary over this channel, set while watching. A tall card at the side:
    the time shift large, the steps (-5 -1 -1/2 +1/2 +1 +5 s), the channel's own sound on / off, reset, close, and the list of
    commentary streams to pick from. The picture stays in view, so the shift is heard and seen at once. Back closes it. ---- */
-static struct { int open, zone, c, row, top; double t0, t1; } CM; /* zone 0 the steps, 1 the keys, 2 the list; row 0 is "off", entry i is row i + 1 */
+static struct { int open, zone, c, row, top, mini; float mk; double t0, t1, swAt; } CM; /* zone 0 the steps, 1 the keys, 2 the list; row 0 is "off", entry i is row i + 1.
+   mini: the small card (the shift, four steps, the channel's sound, expand, close: the picture stays in view); mk: 0 small .. 1 full, the card's size gliding between them; swAt: when it was last switched (its words fade in after) */
+/* the keys row of the card: full (4): channel sound, reset, minimize, close; small (3): channel sound, expand, close */
+#define CM_KEYS_FULL 4
+#define CM_KEYS_MINI 3
 static void cm_draw(void);
+static void cm_set_mini(int mini, int keepFocus) { /* the card made small or full: its size glides (CM.mk), the focus stays on the button that did it */
+  if (CM.mini == mini) return; CM.mini = mini; CM.swAt = now_(); store_set("commMini", mini ? "true" : "false");
+  if (keepFocus) { CM.zone = 1; CM.c = mini ? 1 : 2; } else if (mini) { CM.zone = 0; CM.c = 2; } }
 static void cm_open(void) {
-  close_tray(); P.osd = 0; CM.open = 1; CM.zone = 0; CM.c = 3; CM.t0 = now_(); int s = iptv_comment_selected(); CM.row = s >= 0 ? s + 1 : 0; CM.top = 0;
+  CM.mini = !strcmp(store_get("commMini", "false"), "true"); CM.mk = CM.mini ? 0.0f : 1.0f; CM.swAt = -10; /* (opened as it was left: small or full) */
+  close_tray(); P.osd = 0; CM.open = 1; CM.zone = 0; CM.c = CM.mini ? 2 : 3; CM.t0 = now_(); int s = iptv_comment_selected(); CM.row = s >= 0 ? s + 1 : 0; CM.top = 0;
   if (!iptv_list_n() && store_get("commList", "")[0]) iptv_list_load(store_get("commList", "")); }
 static void cm_close(void) { CM.open = 0; CM.t1 = now_(); }
 static const int CM_STEP[6] = { -5000, -1000, -500, 500, 1000, 5000 };
+static const int CM_STEP_MINI[4] = { -1000, -500, 500, 1000 }; /* the small card's four steps */
 static void cm_ok(void) {
-  if (CM.zone == 0) iptv_comment_set_shift(iptv_comment_shift() + CM_STEP[CM.c]);
-  else if (CM.zone == 1) { if (CM.c == 0) iptv_comment_mute_toggle(); else if (CM.c == 1) iptv_comment_set_shift(0); else cm_close(); }
+  if (CM.zone == 0) iptv_comment_set_shift(iptv_comment_shift() + (CM.mini ? CM_STEP_MINI[CM.c] : CM_STEP[CM.c]));
+  else if (CM.zone == 1) {
+    if (CM.mini) { if (CM.c == 0) iptv_comment_mute_toggle(); else if (CM.c == 1) cm_set_mini(0, 1); else cm_close(); }
+    else { if (CM.c == 0) iptv_comment_mute_toggle(); else if (CM.c == 1) iptv_comment_set_shift(0); else if (CM.c == 2) cm_set_mini(1, 1); else cm_close(); } }
   else iptv_comment_choose(CM.row - 1); }
 static void cm_key(int k) {
   int n = iptv_list_n() + 1;
   if (k == K_BACK) { cm_close(); return; }
-  if (k == K_LEFT || k == K_RIGHT) { int d = k == K_RIGHT ? 1 : -1, mx = CM.zone == 0 ? 5 : 2;
+  if (k == K_YELLOW) { cm_set_mini(!CM.mini, 1); return; } /* the yellow key: small <-> full, from anywhere in the card */
+  int keyCap = (CM.mini ? CM_KEYS_MINI : CM_KEYS_FULL) - 1; /* the last key of the keys row (the steps row: 4 keys on the small card, 6 on the full) */
+  if (k == K_LEFT || k == K_RIGHT) { int d = k == K_RIGHT ? 1 : -1, mx = CM.zone == 0 ? (CM.mini ? 3 : 5) : keyCap;
     if (CM.zone == 2) nudge_start(&P.nudge, k); else if (CM.c + d < 0 || CM.c + d > mx) nudge_start(&P.nudge, k); else CM.c += d; }
-  else if (k == K_UP) { if (CM.zone == 2) { if (CM.row > 0) CM.row--; else { CM.zone = 1; if (CM.c > 2) CM.c = 2; } } else if (CM.zone == 1) CM.zone = 0; else nudge_start(&P.nudge, k); }
-  else if (k == K_DOWN) { if (CM.zone == 0) { CM.zone = 1; if (CM.c > 2) CM.c = 2; } else if (CM.zone == 1) { CM.zone = 2; } else if (CM.row < n - 1) CM.row++; else nudge_start(&P.nudge, k); }
+  else if (k == K_UP) { if (CM.zone == 2) { if (CM.row > 0) CM.row--; else { CM.zone = 1; if (CM.c > keyCap) CM.c = keyCap; } }
+    else if (CM.zone == 1) { CM.zone = 0; if (CM.mini) CM.c = CM.c == 0 ? 0 : CM.c == 1 ? 1 : 3; } else nudge_start(&P.nudge, k); }
+  else if (k == K_DOWN) { if (CM.zone == 0) { CM.zone = 1; if (CM.mini) CM.c = CM.c <= 1 ? 0 : CM.c == 2 ? 1 : 2; else if (CM.c > keyCap) CM.c = keyCap; }
+    else if (CM.zone == 1) { if (CM.mini) nudge_start(&P.nudge, k); else CM.zone = 2; } else if (CM.row < n - 1) CM.row++; else nudge_start(&P.nudge, k); }
   else if (k == K_OK) cm_ok();
 }
 static void dly_open(void) { close_tray(); P.osd = 0; P.mode = 4; P.dlyF = 0; mo_set(&P.dlyR, 0); mo_to(&P.dlyA, 1, .28f, C_OUT, 0); }
@@ -4076,11 +4091,27 @@ static void cm_draw(void) {
   float a; { double t = now_(); if (CM.open) { a = (float)((t - CM.t0) / 0.25); a = ease_apply(EASE_OUT, a > 1 ? 1 : a); } else { a = 1 - (float)((t - CM.t1) / 0.2); if (a < 0) a = 0; } }
   if (a <= 0.004f) return;
   if (!iptv_list_n()) iptv_list_state(NULL, 0); /* (the list still on its way: taken in when it is here) */
-  int rtl = app_rtl(); const float W = 780, H = SB_H - 120, Y = 60, GAP = 12; float X = rtl ? SB_W - 60 - W : 60, off = (rtl ? 1 : -1) * 40 * (1 - a);
+  { float want = CM.mini ? 0.0f : 1.0f, dt = app_dt(); if (dt > 0.05f) dt = 0.05f; CM.mk += (want - CM.mk) * fminf(1, dt * 14); if (fabsf(want - CM.mk) < 0.003f) CM.mk = want; } /* the card's size glides between small and full */
+  int rtl = app_rtl(); const float GAP = 12, Y = 60, WF = 780, HF = SB_H - 120, WM = 540, HM = 366;
+  const float W = CM.mini ? WM : WF, H = CM.mini ? HM : HF; /* what is laid out: the size the card is going to */
+  const float FW = WM + (WF - WM) * CM.mk, FH = HM + (HF - HM) * CM.mk; /* the card's own size now */
+  float X = rtl ? SB_W - 60 - W : 60, FX = rtl ? SB_W - 60 - FW : 60, off = (rtl ? 1 : -1) * 40 * (1 - a);
+  float ca; { double sw = now_() - CM.swAt; ca = sw >= 0.25 ? 1.0f : sw <= 0.08 ? 0.0f : (float)((sw - 0.08) / 0.17); } /* its words fade in once the size has nearly come */
   gfx_opacity_push(a); gfx_offset_push(off + nudge_x(&P.nudge), 0);
-  gfx_shadow(X, Y + 14, W, H, 30, 40, BLACK_A(110)); gfx_rrect(X, Y, W, H, 30, RGBA(18, 16, 28, 232)); gfx_rrect_v(X, Y, W, H, 30, WHITE_A(18), WHITE_A(4)); gfx_ring(X, Y, W, H, 30, 1, WHITE_A(36));
+  gfx_shadow(FX, Y + 14, FW, FH, 30, 40, BLACK_A(110)); gfx_rrect(FX, Y, FW, FH, 30, RGBA(18, 16, 28, 232)); gfx_rrect_v(FX, Y, FW, FH, 30, WHITE_A(18), WHITE_A(4)); gfx_ring(FX, Y, FW, FH, 30, 1, WHITE_A(36));
+  gfx_clip_push(FX, Y, FW, FH); gfx_opacity_push(ca);
   float px = X + 32, pw = W - 64, y = Y + 26;
   text_draw(T("Commentary"), X + W / 2, y, 30, 700, WHITE_A(235), 0, pw, ALIGN_CENTER); y += 48;
+  if (CM.mini) { /* the small card: the shift, its four steps, the channel's sound, expand, close. The picture stays in view */
+    int ms = iptv_comment_shift(); char v[32]; snprintf(v, sizeof v, "%d.%d %s", ms / 1000, (ms % 1000) / 100, T("s")); text_draw(v, X + W / 2, y, 56, 800, WHITE_A(255), -0.4f, pw, ALIGN_CENTER); y += 68;
+    text_draw(T("Commentary delay"), X + W / 2, y, 22, 600, WHITE_A(160), 0.3f, pw, ALIGN_CENTER); y += 36;
+    { static const char *LM[4] = { "\xe2\x88\x92" "1", "\xe2\x88\x92\xc2\xbd", "+\xc2\xbd", "+1" }; float bw = (pw - GAP * 3) / 4, bh = 76;
+      for (int i = 0; i < 4; i++) cm_btn(px + i * (bw + GAP), y, bw, bh, LM[i], CM.open && CM.zone == 0 && CM.c == i, 30); y += bh + GAP; }
+    { float bh = 72, w0 = (pw - GAP * 2) * 0.40f, w1 = (pw - GAP * 2) * 0.30f;
+      cm_btn(px, y, w0, bh, iptv_comment_muted() ? T("Sound: off") : T("Sound: on"), CM.open && CM.zone == 1 && CM.c == 0, 24);
+      cm_btn(px + w0 + GAP, y, w1, bh, T("Expand"), CM.open && CM.zone == 1 && CM.c == 1, 24);
+      cm_btn(px + w0 + w1 + 2 * GAP, y, w1, bh, T("Close"), CM.open && CM.zone == 1 && CM.c == 2, 24); }
+    gfx_opacity_pop(); gfx_clip_pop(); gfx_offset_pop(); gfx_opacity_pop(); return; }
   { int ms = iptv_comment_shift(); char v[32]; snprintf(v, sizeof v, "%d.%d %s", ms / 1000, (ms % 1000) / 100, T("s")); text_draw(v, X + W / 2, y, 56, 800, WHITE_A(255), -0.4f, pw, ALIGN_CENTER); y += 68;
     text_draw(T("Commentary delay"), X + W / 2, y, 22, 600, WHITE_A(160), 0.3f, pw, ALIGN_CENTER); y += 36; }
   { /* the small RAM panel: the seconds the audio file holds in memory. Row 1: what the commentary's player has buffered ahead of
@@ -4099,10 +4130,11 @@ static void cm_draw(void) {
     y += ph + 12; }
   { static const char *L[6] = { "\xe2\x88\x92" "5", "\xe2\x88\x92" "1", "\xe2\x88\x92\xc2\xbd", "+\xc2\xbd", "+1", "+5" }; float bw = (pw - GAP * 5) / 6, bh = 76;
     for (int i = 0; i < 6; i++) cm_btn(px + i * (bw + GAP), y, bw, bh, L[i], CM.open && CM.zone == 0 && CM.c == i, 30); y += bh + GAP; }
-  { float bh = 72, w0 = (pw - GAP * 2) * 0.46f, w1 = (pw - GAP * 2) * 0.27f;
-    cm_btn(px, y, w0, bh, iptv_comment_muted() ? T("Channel sound: off") : T("Channel sound: on"), CM.open && CM.zone == 1 && CM.c == 0, 24);
-    cm_btn(px + w0 + GAP, y, w1, bh, T("Reset"), CM.open && CM.zone == 1 && CM.c == 1, 24);
-    cm_btn(px + w0 + w1 + 2 * GAP, y, w1, bh, T("Close"), CM.open && CM.zone == 1 && CM.c == 2, 24); y += bh + 22; }
+  { float bh = 72, rw = pw - GAP * 3, w0 = rw * 0.36f, w1 = rw * 0.16f, w2 = rw * 0.26f, w3 = rw * 0.22f; /* channel sound, reset, minimize, close */
+    cm_btn(px, y, w0, bh, iptv_comment_muted() ? T("Channel sound: off") : T("Channel sound: on"), CM.open && CM.zone == 1 && CM.c == 0, 22);
+    cm_btn(px + w0 + GAP, y, w1, bh, T("Reset"), CM.open && CM.zone == 1 && CM.c == 1, 22);
+    cm_btn(px + w0 + w1 + 2 * GAP, y, w2, bh, T("Minimize"), CM.open && CM.zone == 1 && CM.c == 2, 22);
+    cm_btn(px + w0 + w1 + w2 + 3 * GAP, y, w3, bh, T("Close"), CM.open && CM.zone == 1 && CM.c == 3, 22); y += bh + 22; }
   gfx_rect(px, y, pw, 1.5f, WHITE_A(40)); y += 16;
   { int n = iptv_list_n() + 1, cur = iptv_comment_on() ? iptv_comment_selected() + 1 : 0; float rh = 74, rg = 8; int vis = (int)((Y + H - 24 - y) / (rh + rg)); if (vis < 1) vis = 1;
     if (CM.row < CM.top) CM.top = CM.row; if (CM.row >= CM.top + vis) CM.top = CM.row - vis + 1; if (CM.top < 0) CM.top = 0;
@@ -4112,5 +4144,5 @@ static void cm_draw(void) {
       if (on) gfx_rrect(rtl ? px + pw - 38 : px + 24, y + rh / 2 - 7, 14, 14, 7, foc ? ACC_FG : (ACC | 0xff000000u));
       text_draw(nm, rtl ? px + pw - 64 : px + 64, y + rh / 2 - text_line_height(28) / 2.0f, 28, on ? 700 : 500, foc ? ACC_FG : WHITE_A(240), 0, pw - 90, rtl ? ALIGN_RIGHT : ALIGN_LEFT);
       y += rh + rg; } }
-  gfx_offset_pop(); gfx_opacity_pop();
+  gfx_opacity_pop(); gfx_clip_pop(); gfx_offset_pop(); gfx_opacity_pop();
 }
