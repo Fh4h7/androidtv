@@ -1,47 +1,46 @@
 nohup: ignoring input
 
-=== 03:55 1/7 system packages
+=== 04:22 1/7 system packages
 
-=== 03:56 2/7 Android SDK + NDK 27.2.12479018
+=== 04:22 2/7 Android SDK + NDK 27.2.12479018
 
-=== 03:56 3/7 Gradle 8.11.1
+=== 04:22 3/7 Gradle 8.11.1
 
-=== 03:56 4/7 sources: SDL2 2.30.12, mbedTLS 3.6.2, curl 8.11.1
+=== 04:22 4/7 sources: SDL2 2.30.12, mbedTLS 3.6.2, curl 8.11.1
 
-=== 03:56 5/7 patching the Mac-only lines of the scripts (a copy of nothing is committed: do not 'git add' tools/)
+=== 04:22 5/7 patching the Mac-only lines of the scripts (a copy of nothing is committed: do not 'git add' tools/)
 
-=== 03:56 6/7 native libraries and the app, 64-bit then 32-bit (the long part: 30-60 minutes)
+=== 04:22 6/7 native libraries and the app, 64-bit then 32-bit (the long part: 30-60 minutes)
 
-=== 03:56    deps for arm64-v8a
+=== 04:22    deps for arm64-v8a
 /workspaces/androidtv/build/atv-arm64-v8a/deps/lib/libSDL2.so  5.3 MB
 /workspaces/androidtv/build/atv-arm64-v8a/deps/lib/libcurl.so  8.4 MB
 
-=== 03:56    app for atv-arm64
+=== 04:22    app for atv-arm64
 == keys built in: none (/home/codespace/origin-build/keys.env)
 == crash reports: off (no CRASH_URL)
 == account entries: off (no secret)
 == app (atv-arm64)
 /workspaces/androidtv/build/atv-arm64-v8a/libmain.so  8.3 MB
 
-=== 03:57    deps for armeabi-v7a
+=== 04:22    deps for armeabi-v7a
 /workspaces/androidtv/build/atv-armeabi-v7a/deps/lib/libSDL2.so  4.1 MB
 /workspaces/androidtv/build/atv-armeabi-v7a/deps/lib/libcurl.so  6.3 MB
 
-=== 03:57    app for atv-armv7
+=== 04:22    app for atv-armv7
 == keys built in: none (/home/codespace/origin-build/keys.env)
 == crash reports: off (no CRASH_URL)
 == account entries: off (no secret)
 == app (atv-armv7)
 /workspaces/androidtv/build/atv-armeabi-v7a/libmain.so  8.1 MB
 
-=== 03:57 7/7 packing the APK
+=== 04:22 7/7 packing the APK
 JDK: /usr/lib/jvm/java-17-openjdk-amd64
 note: no /workspaces/androidtv/build/atv-arm64-v8a/libsbengine.so (torrents will not play)
 note: no /workspaces/androidtv/build/atv-arm64-v8a/libsbdts.so (no Dolby Vision conversion)
 note: no /workspaces/androidtv/build/atv-armeabi-v7a/libsbengine.so (torrents will not play)
 note: no /workspaces/androidtv/build/atv-armeabi-v7a/libsbdts.so (no Dolby Vision conversion)
 == crash reports in this APK: off
-Starting a Gradle Daemon, 1 incompatible and 1 stopped Daemons could not be reused, use --status for details
 WARNING: We recommend using a newer Android Gradle plugin to use compileSdk = 36
 
 This Android Gradle plugin (8.7.3) was tested up to compileSdk = 35.
@@ -61,61 +60,49 @@ to this project's gradle.properties.
 > Task :app:preBuild UP-TO-DATE
 > Task :app:preDebugBuild UP-TO-DATE
 > Task :app:mergeDebugNativeDebugMetadata NO-SOURCE
-> Task :app:javaPreCompileDebug
-> Task :app:checkDebugAarMetadata
-> Task :app:generateDebugResValues
-> Task :app:mapDebugSourceSetPaths
-> Task :app:generateDebugResources
-> Task :app:createDebugCompatibleScreenManifests
-> Task :app:extractDeepLinksDebug
-> Task :app:mergeDebugResources
-> Task :app:processDebugMainManifest
-> Task :app:packageDebugResources
-> Task :app:parseDebugLocalResources
-> Task :app:processDebugManifest
-> Task :app:mergeDebugShaders
-> Task :app:processDebugManifestForPackage
+> Task :app:javaPreCompileDebug UP-TO-DATE
+> Task :app:checkDebugAarMetadata UP-TO-DATE
+> Task :app:generateDebugResValues UP-TO-DATE
+> Task :app:mapDebugSourceSetPaths UP-TO-DATE
+> Task :app:generateDebugResources UP-TO-DATE
+> Task :app:mergeDebugResources UP-TO-DATE
+> Task :app:packageDebugResources UP-TO-DATE
+> Task :app:parseDebugLocalResources UP-TO-DATE
+> Task :app:createDebugCompatibleScreenManifests UP-TO-DATE
+> Task :app:extractDeepLinksDebug UP-TO-DATE
+> Task :app:processDebugMainManifest UP-TO-DATE
+> Task :app:processDebugManifest UP-TO-DATE
+> Task :app:processDebugManifestForPackage UP-TO-DATE
+> Task :app:processDebugResources UP-TO-DATE
+> Task :app:compileDebugJavaWithJavac
+> Task :app:mergeDebugShaders UP-TO-DATE
 > Task :app:compileDebugShaders NO-SOURCE
 > Task :app:generateDebugAssets UP-TO-DATE
-> Task :app:processDebugResources
-> Task :app:mergeDebugAssets
-
-> Task :app:compileDebugJavaWithJavac
-warning: unknown enum constant Scope.LIBRARY_GROUP
-  reason: class file for androidx.annotation.RestrictTo$Scope not found
-warning: unknown enum constant Scope.LIBRARY_GROUP
-Note: Some input files use or override a deprecated API.
-Note: Recompile with -Xlint:deprecation for details.
-2 warnings
-
-> Task :app:compressDebugAssets
-> Task :app:desugarDebugFileDependencies
+> Task :app:mergeDebugAssets UP-TO-DATE
+> Task :app:compressDebugAssets UP-TO-DATE
+> Task :app:desugarDebugFileDependencies UP-TO-DATE
 > Task :app:dexBuilderDebug
+> Task :app:mergeDebugGlobalSynthetics UP-TO-DATE
 > Task :app:processDebugJavaRes NO-SOURCE
-> Task :app:mergeDebugGlobalSynthetics
-> Task :app:checkDebugDuplicateClasses
-> Task :app:mergeDebugJavaResource
-> Task :app:mergeLibDexDebug
-> Task :app:mergeExtDexDebug
+> Task :app:mergeDebugJavaResource UP-TO-DATE
+> Task :app:checkDebugDuplicateClasses UP-TO-DATE
+> Task :app:mergeExtDexDebug UP-TO-DATE
+> Task :app:mergeLibDexDebug UP-TO-DATE
+> Task :app:mergeDebugJniLibFolders UP-TO-DATE
+> Task :app:mergeDebugNativeLibs UP-TO-DATE
+> Task :app:stripDebugDebugSymbols UP-TO-DATE
+> Task :app:validateSigningDebug UP-TO-DATE
+> Task :app:writeDebugAppMetadata UP-TO-DATE
+> Task :app:writeDebugSigningConfigVersions UP-TO-DATE
 > Task :app:mergeProjectDexDebug
-> Task :app:mergeDebugJniLibFolders
-> Task :app:mergeDebugNativeLibs
-> Task :app:validateSigningDebug
-> Task :app:writeDebugAppMetadata
-> Task :app:writeDebugSigningConfigVersions
-
-> Task :app:stripDebugDebugSymbols
-Unable to strip the following libraries, packaging them as they are: libSDL2.so, libcurl.so, libffmpegJNI.so, libmain.so.
-
 > Task :app:packageDebug
-> Task :app:createDebugApkListingFileRedirect
+> Task :app:createDebugApkListingFileRedirect UP-TO-DATE
 > Task :app:assembleDebug
-[Incubating] Problems report is available at: file:///workspaces/androidtv/androidtv/build/reports/problems/problems-report.html
 
-BUILD SUCCESSFUL in 1m 19s
-34 actionable tasks: 34 executed
+BUILD SUCCESSFUL in 5s
+34 actionable tasks: 4 executed, 30 up-to-date
 APK: /workspaces/androidtv/dist/stremio-origin-androidtv-1.2.1-debug.apk (28M), both processors: libSDL2.so libcurl.so libffmpegJNI.so libmain.so 
 
 === DONE. The APK:
--rw-rw-rw- 1 codespace codespace 29041005 Dec  6 03:59 androidtv/app/build/outputs/apk/debug/app-debug.apk
--rw-rw-rw- 1 codespace codespace 29041005 Dec  6 03:59 dist/stremio-origin-androidtv-1.2.1-debug.apk
+-rw-rw-rw- 1 codespace codespace 29241148 Dec  6 04:22 androidtv/app/build/outputs/apk/debug/app-debug.apk
+-rw-rw-rw- 1 codespace codespace 29241148 Dec  6 04:22 dist/stremio-origin-androidtv-1.2.1-debug.apk
