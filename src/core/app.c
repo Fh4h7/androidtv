@@ -6,6 +6,7 @@
 #include "core/live.h"
 #include "screens/homeedit.h"
 #include "screens/livehub.h"
+#include "screens/iptvtab.h"
 #include "platform/plat.h"
 #include "core/bgtrailer.h"
 #include "core/best.h"
@@ -415,7 +416,7 @@ static void clock_draw(void) { float W = text_width("00:00", CLOCK_PX, 600, -0.6
 TopNav topNav = { .idx = NAV_HOME };
 static const char *chipLabel(int i) { return i == NAV_DISC ? T("Discover") : i == NAV_HOME ? T("Home") : i == NAV_LIB ? T("Library") : T("IPTV"); }
 static int chipCur(int i) {
-  Scr t = i == NAV_SEARCH ? SCR_SEARCH : i == NAV_SET ? SCR_SET : i == NAV_DISC ? SCR_DISC : i == NAV_HOME ? SCR_HOME : i == NAV_LIB ? SCR_LIB : SCR_IPTV;
+  Scr t = i == NAV_SEARCH ? SCR_SEARCH : i == NAV_SET ? SCR_SET : i == NAV_DISC ? SCR_DISC : i == NAV_HOME ? SCR_HOME : i == NAV_LIB ? SCR_LIB : SCR_IPTVTAB;
   return t == SCR || (t == SCR_HOME && (SCR == SCR_DETAIL || SCR == SCR_SIM));
 }
 static int chipFocused(int i) { return topNav.active && topNav.idx == i && !update_pill_focused(); } /* the update notice holds the highlight */
@@ -447,12 +448,12 @@ static void topnav_paint(void) {
     tween_to(&topNav.cornerF[i], f, 0.2f, EASE_CSS_EASE); tween_to(&topNav.cornerS[i], f, 0.3f, EASE_OUT); tween_to(&topNav.dotK[i], f, 0.24f, EASE_STD); }
   tween_to(&topNav.setRot, chipFocused(NAV_SET) ? 90 : 0, 0.5f, EASE_OUT);
 }
-static Scr chipScr(int i) { return i == NAV_SEARCH ? SCR_SEARCH : i == NAV_SET ? SCR_SET : i == NAV_DISC ? SCR_DISC : i == NAV_HOME ? SCR_HOME : i == NAV_LIB ? SCR_LIB : SCR_IPTV; }
+static Scr chipScr(int i) { return i == NAV_SEARCH ? SCR_SEARCH : i == NAV_SET ? SCR_SET : i == NAV_DISC ? SCR_DISC : i == NAV_HOME ? SCR_HOME : i == NAV_LIB ? SCR_LIB : SCR_IPTVTAB; }
 void topnav_focus(void) { topNav.active = 1; topnav_paint(); }
 void topnav_switch(int i) {
-  i = i < 0 ? 0 : i > 5 ? 5 : i;
-  if (i == topNav.idx && (app_is_board(SCR) || SCR == SCR_IPTV || SCR == SCR_SEARCH || SCR == SCR_SET)) return;
-  { Scr c0 = (SCR == SCR_DETAIL || SCR == SCR_SIM) ? SCR_HOME : SCR; int cs = -1; for (int j = 0; j < 6; j++) if (chipScr(j) == c0) cs = j;
+  i = i < 0 ? 0 : i > NAV_IPTV ? NAV_IPTV : i;
+  if (i == topNav.idx && (app_is_board(SCR) || SCR == SCR_SEARCH || SCR == SCR_SET)) return;
+  { Scr c0 = (SCR == SCR_DETAIL || SCR == SCR_SIM) ? SCR_HOME : SCR; int cs = -1; for (int j = 0; j < NAV_FACE; j++) if (chipScr(j) == c0) cs = j;
     if (i == NAV_SEARCH || i == NAV_SET) { navf.kind = NAV_ZOOM; navf.x = topNav.chipX[i] + topNav.chipW[i] / 2; navf.y = 50; } else nav_slide(i >= cs ? 1 : -1); }
   topNav.idx = i; nback = 0; topNav.active = 1;
   app_go(chipScr(i), NULL, 1); topNav.active = 1; topnav_paint();
@@ -461,9 +462,10 @@ void topnav_release(void) { topNav.active = 0; topnav_paint(); } /* the focus ou
 static void topnav_flush(int drop) { if (topNav.want < 0) return; int w = topNav.want; topNav.want = -1; if (drop) return; topNav.idx = -1; topnav_switch(w); }
 static void topnav_enter_content(void) {
   topNav.active = 0; Scr t = chipScr(topNav.idx);
-  extern void board_from_bar(void), lib_from_bar(void);
+  extern void board_from_bar(void), lib_from_bar(void), iptvtab_from_bar(void);
   if (SCR == SCR_HOME || SCR == SCR_DISC) board_from_bar();   /* a board: its first row (Discover: its spotlight) */
   else if (SCR == SCR_LIB) lib_from_bar();                    /* the Library: its categories */
+  else if (SCR == SCR_IPTVTAB) iptvtab_from_bar();            /* the IPTV tab: its type buttons */
   else if (t != SCR_SEARCH && t != SCR_SET && screens[SCR] && screens[SCR]->key) screens[SCR]->key(K_DOWN); /* Search and Settings keep their own top highlight */
   topnav_paint();
 }
@@ -475,14 +477,14 @@ static int topnav_key(int k) {
   topnav_paint();
   /* the face (with profiles): in the clock's glass, after Library; OK opens the other faces, Down goes into the page */
   if (topNav.idx == NAV_FACE) {
-    if (!profiles_on()) topNav.idx = NAV_LIB;
+    if (!profiles_on()) topNav.idx = NAV_IPTV;
     else if (k == K_OK) { whos_strip_open(); return 1; }
-    else if (k == K_DOWN) { Scr cur = (SCR == SCR_DETAIL || SCR == SCR_SIM) ? SCR_HOME : SCR; topNav.idx = NAV_HOME; for (int j = 2; j < 6; j++) if (chipScr(j) == cur) topNav.idx = j; topnav_enter_content(); return 1; }
+    else if (k == K_DOWN) { Scr cur = (SCR == SCR_DETAIL || SCR == SCR_SIM) ? SCR_HOME : SCR; topNav.idx = NAV_HOME; for (int j = 2; j < NAV_FACE; j++) if (chipScr(j) == cur) topNav.idx = j; topnav_enter_content(); return 1; }
     else if (k == K_UP || k == K_RIGHT) { nudge_start(&topNav.nudge, k); return 1; } /* (the end of the bar) */
-    /* K_LEFT: on as from past Library (idx 5 - 1 = Library) */
+    /* K_LEFT: on as from past Library (idx 6 - 1 = IPTV) */
   } else if (profiles_on() && topNav.idx == NAV_IPTV && k == K_RIGHT) { topnav_flush(1); topNav.idx = NAV_FACE; topnav_paint(); return 1; }
   if (k == K_LEFT || k == K_RIGHT) {
-    int i = topNav.idx + (k == K_RIGHT ? 1 : -1); if (i < 0) i = 0; if (i > 5) i = 5;
+    int i = topNav.idx + (k == K_RIGHT ? 1 : -1); if (i < 0) i = 0; if (i > NAV_IPTV) i = NAV_IPTV;
     if (i == topNav.idx) { nudge_start(&topNav.nudge, k); return 1; } /* the end of the bar */
     Scr t = chipScr(i);
     if ((t == SCR_SEARCH || t == SCR_SET) && SCR != t) { topnav_flush(1); topNav.idx = i; topnav_paint(); return 1; }
@@ -493,7 +495,7 @@ static int topnav_key(int k) {
     if ((tg == SCR_SEARCH || tg == SCR_SET) && SCR != tg) {
       if (k == K_OK) { topNav.active = 1; app_go(tg, NULL, 1); topnav_enter_content(); return 1; }
       /* Down from a corner icon: into the page you are on */
-      Scr cur = (SCR == SCR_DETAIL || SCR == SCR_SIM) ? SCR_HOME : SCR; for (int j = 2; j < 6; j++) if (chipScr(j) == cur) topNav.idx = j; }
+      Scr cur = (SCR == SCR_DETAIL || SCR == SCR_SIM) ? SCR_HOME : SCR; for (int j = 2; j < NAV_FACE; j++) if (chipScr(j) == cur) topNav.idx = j; }
     topnav_enter_content();
   } else if (k == K_UP) topnav_nudge();
   return 1;
@@ -571,7 +573,7 @@ static void corner_glass(void) { float f = fminf(1, topNav.cornerF[NAV_SET].v + 
   if (f > 0.004f) { gfx_opacity_push(f); gfx_rrect_v(x, y, w, h, h / 2, WHITE_A(46), WHITE_A(18)); gfx_ring(x, y, w, h, h / 2, 1.5f, WHITE_A(64)); gfx_opacity_pop(); } } /* focused, the whole glass lights as the clock's does, in white light only (no accent: the accent's purple read too strong here) */
 void app_overlay_close(void) { if (app_overlay) { app_overlay->key(K_BACK); app_overlay = NULL; } } /* the guide, a card or a menu closed as Back closes it (its marks kept as usual): something else opens over everything */
 static void chip_focus(int i, int b) { (void)b; if (!topNav.active || topNav.idx != i) { topnav_flush(1); if (!topNav.active) { topNav.active = 1; } topNav.idx = i; topnav_paint(); } }
-static void chip_act(int i, int b) { (void)b; Scr tg = chipScr(i); Scr cur = (SCR == SCR_DETAIL || SCR == SCR_SIM) ? SCR_HOME : SCR; int ci = -1; for (int j = 2; j < 6; j++) if (chipScr(j) == cur) ci = j;
+static void chip_act(int i, int b) { (void)b; Scr tg = chipScr(i); Scr cur = (SCR == SCR_DETAIL || SCR == SCR_SIM) ? SCR_HOME : SCR; int ci = -1; for (int j = 2; j < NAV_FACE; j++) if (chipScr(j) == cur) ci = j;
   app_overlay_close();
   topnav_flush(1); topNav.active = 1; topNav.idx = i;
   if (tg == SCR_SEARCH || tg == SCR_SET) topnav_key(K_OK); /* opens it, the highlight inside */
@@ -588,7 +590,7 @@ void topnav_draw(void) {
   if (!topNav.laidOut) topnav_paint();
   int signin = SCR == SCR_LOGIN; float pg = revpanel_page_k(); /* the reviews risen into the title page: the bar goes up and away for its buttons */
   if (pg >= 0.999f) return;
-  if (!signin && pg < 0.3f) for (int i = 0; i < 6; i++) { float h = i < 2 ? CLOCK_PH : 66; hit_add_nav(topNav.chipX[i], 50 - h / 2, topNav.chipW[i], h, chip_focus, chip_act, i, 0); }
+  if (!signin && pg < 0.3f) for (int i = 0; i < NAV_FACE; i++) { float h = i < 2 ? CLOCK_PH : 66; hit_add_nav(topNav.chipX[i], 50 - h / 2, topNav.chipW[i], h, chip_focus, chip_act, i, 0); }
   static float barOut, barV; { float want = btr_melt() > 0.04f && !homeedit_on() ? 1.0f : 0.0f, /* (the studio's trailer preview: the bar stays, it says where one is) */ w = 11.0f, dt = DT > 0.05f ? 0.05f : DT; barV += (w * w * (want - barOut) - 2 * w * barV) * dt; barOut += barV * dt; if (fabsf(want - barOut) < 0.002f && fabsf(barV) < 0.01f) { barOut = want; barV = 0; } } /* its own motion: a spring that starts softly, travels and settles (half a second), turning back smoothly from wherever it is */
   float mt = barOut < 0 ? 0 : barOut > 1 ? 1 : barOut, ma = mt < 0.15f ? 0 : mt > 0.75f ? 1 : (mt - 0.15f) / 0.6f, rv = ease_apply(EASE_CSS_EASE, app_reveal_x(0, 0.4f)) * (1 - ma * ma * (3 - 2 * ma)); rv *= 1 - pg; if (rv < 1) gfx_opacity_push(rv); /* the background trailer: the bar rises out of the screen, fading across the middle of its way, and comes back as it goes */ float lift = -70 * pg - 140 * mt; if (lift < 0) gfx_offset_push(0, lift);
   float nx = nudge_x(&topNav.nudge), ny = nudge_y(&topNav.nudge);
@@ -858,7 +860,7 @@ static Scr colorFrom; static int colorFromSet;
 /* the screen a Share logs is about, for the developer's list: the one Settings was opened from (Share logs lives in it),
    the player when it is up */
 const char *app_share_screen(void) { if (player_open()) return "player"; Scr s = SCR == SCR_SET && colorFromSet ? colorFrom : SCR;
-  switch (s) { case SCR_HOME: return "home"; case SCR_DISC: return "discover"; case SCR_LIB: return "library"; case SCR_DETAIL: case SCR_SIM: return "detail"; case SCR_SEARCH: return "search"; case SCR_SET: return "settings"; default: return "other"; } }
+  switch (s) { case SCR_HOME: return "home"; case SCR_DISC: return "discover"; case SCR_LIB: return "library"; case SCR_IPTVTAB: return "iptv"; case SCR_DETAIL: case SCR_SIM: return "detail"; case SCR_SEARCH: return "search"; case SCR_SET: return "settings"; default: return "other"; } }
 void app_go(Scr s, const void *params, int noStack) {
   idle_touch();
   if (!noStack && SCR != s) { float ox, oy; int has = 1; if (navf.kind == NAV_ZOOM) { ox = navf.x; oy = navf.y; } else has = scr_origin(&ox, &oy); /* nothing focused: a plain fade in, Back toward the middle */
@@ -873,7 +875,7 @@ void app_go(Scr s, const void *params, int noStack) {
   /* every switch is a hand-over (no screen pops in), signing out to the sign-in page too; Home and Discover share one
      layer and hand over on their own; signing in restarts behind the start screen */
   int xf = app_splash_done && old != s && old != SCR_LOGIN && !shared;
-  { int tab = (old == SCR_HOME || old == SCR_DISC || old == SCR_LIB || old == SCR_IPTV) && (s == SCR_HOME || s == SCR_DISC || s == SCR_LIB || s == SCR_IPTV);
+  { int tab = (old == SCR_HOME || old == SCR_DISC || old == SCR_LIB || old == SCR_IPTVTAB) && (s == SCR_HOME || s == SCR_DISC || s == SCR_LIB || s == SCR_IPTVTAB);
     if (old != s && app_splash_done && !tab) sx_begin(0); } /* page to page, the same logo, poster or words move across (never between the tabs) */
   if (screens[old] && screens[old]->leave && old != s) screens[old]->leave();
   SCR = s;
@@ -882,18 +884,18 @@ void app_go(Scr s, const void *params, int noStack) {
   bg_set_mode(s == SCR_DETAIL);
   if (s == SCR_LOGIN || s == SCR_SEARCH || s == SCR_SET) bg_clear(); /* a title's cover never stays behind them */
   if (getenv("SB_NAVLOG")) fprintf(stderr, "[nav] %d -> %d xf %d shared %d splash %d at %.3f\n", old, s, xf, shared, app_splash_done, NOW);
-  if (xf) { xinLib = s == SCR_LIB; timer_start(&xin, s == SCR_LIB ? 0.45f : 0.38f); xmv = navf; if (xmv.kind) timer_start(&xmvT, xmv.kind == NAV_SLIDE ? 0.45f : 0.4f); else xmvT.on = 0; }
+  if (xf) { xinLib = s == SCR_LIB || s == SCR_IPTVTAB; timer_start(&xin, s == SCR_LIB || s == SCR_IPTVTAB ? 0.45f : 0.38f); xmv = navf; if (xmv.kind) timer_start(&xmvT, xmv.kind == NAV_SLIDE ? 0.45f : 0.4f); else xmvT.on = 0; }
   navf.kind = NAV_NONE;
   if (screens[s] && screens[s]->enter) screens[s]->enter(params);
   text_gc();
   topnav_paint();
 }
 void app_back(void) {
-  if (topNav.want >= 0) { topnav_flush(1); Scr cur = (SCR == SCR_DETAIL || SCR == SCR_SIM) ? SCR_HOME : SCR; for (int j = 0; j < 6; j++) if (chipScr(j) == cur) topNav.idx = j; topnav_paint(); return; } /* Back while the pill travels: it returns */
+  if (topNav.want >= 0) { topnav_flush(1); Scr cur = (SCR == SCR_DETAIL || SCR == SCR_SIM) ? SCR_HOME : SCR; for (int j = 0; j < NAV_FACE; j++) if (chipScr(j) == cur) topNav.idx = j; topnav_paint(); return; } /* Back while the pill travels: it returns */
   if (app_overlay) { app_overlay->key(K_BACK); return; }
   if (SCR == SCR_LOGIN) { if (screens[SCR] && screens[SCR]->key) screens[SCR]->key(K_BACK); return; }
   if (screens[SCR] && screens[SCR]->key && screens[SCR]->key(K_BACK)) return; /* the screen stepped back inside itself */
-  int ci = -1; for (int j = 0; j < 6; j++) if (chipScr(j) == SCR) ci = j;
+  int ci = -1; for (int j = 0; j < NAV_FACE; j++) if (chipScr(j) == SCR) ci = j;
   if (topNav.active) { if (SCR != SCR_HOME) { nav_slide(NAV_HOME >= ci ? 1 : -1); topNav.idx = NAV_HOME; app_go(SCR_HOME, NULL, 1); topNav.active = 0; topnav_paint(); } else exit_ask(); return; }
   if (nback) { Scr prev = backStack[--nback]; navf.kind = NAV_BACKZ; navf.x = backX[nback]; navf.y = backY[nback]; app_go(prev, NULL, 1); return; }
   if (ci >= 0) { topnav_focus(); return; } /* inside a tab (Home, Discover, Library, Search, Settings): Back goes up to the tab bar first; from there, Home, then the exit question */
@@ -914,7 +916,7 @@ void app_play(const Stream *s, const char *type, const char *id, const char *vid
 void app_open_item(const Item *it) {
   if (live_type(it->type)) { /* a channel: straight to a stream that sends a picture (All channels: its page) */
     if (!strcmp(it->id, LIVE_ALL_ID)) { hub_open(0, NULL); return; } /* the live hub */
-    const Item *row = NULL; int n = (SCR == SCR_HOME || SCR == SCR_DISC) ? board_row_items(it->id, &row) : 0; live_start(it, row, n, 0); return; }
+    const Item *row = NULL; int n = (SCR == SCR_HOME || SCR == SCR_DISC) ? board_row_items(it->id, &row) : SCR == SCR_IPTVTAB ? iptvtab_row_items(it->id, &row) : 0; live_start(it, row, n, 0); return; }
   if (it->cw) { Stream st; if (sb_resume_stream(it->id, it->videoId, &st)) { app_play(&st, it->type, it->id, it->videoId, 0); return; }
     /* nothing kept on this TV (watched on a phone, the web, another TV, or the kept one no longer good): with best stream
        on, the best stream straight in, as the title page's Play, at the account's place (a new episode from its start);
@@ -992,7 +994,7 @@ void app_pointer_rest(void) { if (PTR.on && !PTR.down) ptr_put_away(); } /* the 
 static void ptr_idle(void) { if (!PTR.down && (PTR.on || !PTR.tvHid) && NOW - PTR.activeAt > PTR_IDLE && plat_pointer_can_hide()) ptr_put_away(); } /* (the TV's pointer up while the app's waits for a real movement (after an arrow, the hand took the remote): it goes too) */ /* (never while a press is held: a long press, the seek bar dragged) */
 static int ptr_tremor(double now) { if (!PTR.arrowHid) return 0; if (now - PTR.arrowAt < PTR_ARROW_WIN) return 1;
   if (!PTR.anchor || now - PTR.tremAt > PTR_ARROW_PAUSE) { PTR.anchor = 1; PTR.ax = PTR.x; PTR.ay = PTR.y; } PTR.tremAt = now; float dx = PTR.x - PTR.ax, dy = PTR.y - PTR.ay; return dx * dx + dy * dy < PTR_ARROW_DIST * PTR_ARROW_DIST; }
-static void ptr_nav_back(void) { if (topNav.want >= 0) return; Scr cur = (SCR == SCR_DETAIL || SCR == SCR_SIM) ? SCR_HOME : SCR; for (int j = 2; j < 6; j++) if (chipScr(j) == cur && topNav.idx != j) { topNav.idx = j; topnav_paint(); } }
+static void ptr_nav_back(void) { if (topNav.want >= 0) return; Scr cur = (SCR == SCR_DETAIL || SCR == SCR_SIM) ? SCR_HOME : SCR; for (int j = 2; j < NAV_FACE; j++) if (chipScr(j) == cur && topNav.idx != j) { topNav.idx = j; topnav_paint(); } }
 static void ptr_keep(const Hit *h) { PTR.hv = *h; PTR.hasHv = 1; PTR.hx = h->x + h->w / 2; PTR.hy = h->y + h->h / 2; }
 /* the brake: the element the pointer last focused moved (a slide, a scroll) or went away -> note when */
 static void ptr_settle(double now) { if (!PTR.hasHv) return; const Hit *h = hit_at(PTR.hx, PTR.hy); int found = 0; float cx = PTR.hx, cy = PTR.hy;
@@ -1109,7 +1111,7 @@ static void key_dispatch(int k, int repeat) {
   if ((k == K_RED || k == K_GREEN || k == K_BLUE) && SCR == SCR_HOME && homeedit_on()) return; /* (the studio: no other colour key) */
   if ((k == K_RED || k == K_GREEN) && SCR != SCR_LOGIN) { if (k == K_RED && update_notice_key()) { sound_play(SND_TAB); return; } /* a notice out: red takes you to what it is about */
     int t = k == K_RED ? NAV_SET : NAV_SEARCH; sound_play(SND_TAB);
-    if (SCR == chipScr(t) && colorFromSet) { Scr p = colorFrom; colorFromSet = 0; int ci = -1; for (int j = 0; j < 6; j++) if (chipScr(j) == p) ci = j; /* pressed on its own page: back where it was opened from */
+    if (SCR == chipScr(t) && colorFromSet) { Scr p = colorFrom; colorFromSet = 0; int ci = -1; for (int j = 0; j < NAV_FACE; j++) if (chipScr(j) == p) ci = j; /* pressed on its own page: back where it was opened from */
       topnav_flush(1); navf.kind = NAV_BACKZ; navf.x = topNav.chipX[t] + topNav.chipW[t] / 2; navf.y = 50; topNav.idx = ci >= 0 ? ci : NAV_HOME;
       app_go(p, NULL, 1); topNav.active = 0; topnav_paint(); return; } topnav_flush(1); if (chipScr(t) != SCR) { topNav.idx = -1; topnav_switch(t); } topNav.idx = t; topnav_enter_content(); return; } /* the remote's colour keys: red Settings, green Search */
   if (k == K_YELLOW && SCR == SCR_HOME && home_edit_available() && !homeedit_on()) { topnav_flush(1); homeedit_open(); return; } /* the yellow key on Home: Edit Home (in it, yellow closes it again) */

@@ -55,6 +55,7 @@ void sb_addon_key(const cJSON *addon, char *out, size_t cap);  /* its manifest i
 
 /* ---- catalogs ---- */
 int  sb_home_defs(CatalogDef *out, int max);
+int  sb_iptv_defs(const char *type, CatalogDef *out, int max); /* the IPTV account's own catalogs of one type ("tv", "movie", "series"), in its order: the IPTV tab's lists (its films and series are in no row of Home or list of Discover) */
 int  sb_disc_defs(CatalogDef *out, int max);
 int  sb_disc_defs_f(CatalogDef *out, int max, const char *type, const char *genre); /* Discover filtered: type "" / movie / series, genre "" for any */
 int  sb_disc_genres(char (*out)[48], int max, const char *type); /* the genres the installed catalogs of that type offer */

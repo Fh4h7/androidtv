@@ -10,8 +10,8 @@ import java.net.URL;
 import java.net.URLEncoder;
 import java.util.zip.GZIPInputStream;
 
-/* An Xtream Codes account: the panel's player_api.php (login check, live categories, live channels) and the
-   address of a live stream. Blocking calls: always off the UI thread. Nothing here is ever logged with a
+/* An Xtream Codes account: the panel's player_api.php (login check, live categories and channels, films, series and their
+   episodes) and the address of a live stream, a film and an episode. Blocking calls: always off the UI thread. Nothing here is ever logged with a
    user name, a password or a stream address in it. */
 final class XtreamClient {
     final String base, user, pass;   /* base: "http://host:port", no slash at its end */
@@ -68,16 +68,18 @@ final class XtreamClient {
         catch (Exception e) { return "No connection to the server"; }
     }
     JSONArray liveCategories() throws Exception { return new JSONArray(fetch(api("get_live_categories"))); }
-    /* categoryId null: every channel of the account */
-    JSONArray liveStreams(String categoryId) throws Exception { return new JSONArray(fetch(api("get_live_streams") + (categoryId == null ? "" : "&category_id=" + enc(categoryId)))); }
-
-    /* Video-on-demand endpoints. Keep these separate from live streams: Xtream panels use
-       different actions and different URL roots for movies, series and live TV. */
-    JSONArray movieCategories() throws Exception { return new JSONArray(fetch(api("get_vod_categories"))); }
+    /* ---- films (VOD) and series: the same panel's player_api.php, other actions ---- */
+    JSONArray vodCategories() throws Exception { return new JSONArray(fetch(api("get_vod_categories"))); }
+    /* categoryId null: every film of the account */
+    JSONArray vodStreams(String categoryId) throws Exception { return new JSONArray(fetch(api("get_vod_streams") + (categoryId == null ? "" : "&category_id=" + enc(categoryId)))); }
+    JSONObject vodInfo(String vodId) throws Exception { return new JSONObject(fetch(api("get_vod_info") + "&vod_id=" + enc(vodId))); }
     JSONArray seriesCategories() throws Exception { return new JSONArray(fetch(api("get_series_categories"))); }
-    JSONArray movies(String categoryId) throws Exception { return new JSONArray(fetch(api("get_vod_streams") + (categoryId == null ? "" : "&category_id=" + enc(categoryId)))); }
-    JSONArray series(String categoryId) throws Exception { return new JSONArray(fetch(api("get_series") + (categoryId == null ? "" : "&category_id=" + enc(categoryId)))); }
+    JSONArray seriesList(String categoryId) throws Exception { return new JSONArray(fetch(api("get_series") + (categoryId == null ? "" : "&category_id=" + enc(categoryId)))); }
     JSONObject seriesInfo(String seriesId) throws Exception { return new JSONObject(fetch(api("get_series_info") + "&series_id=" + enc(seriesId))); }
+    /* the address of a film and of one episode (its own id, not the series') */
     String movieUrl(String streamId, String extension) { return base + "/movie/" + enc(user) + "/" + enc(pass) + "/" + streamId + "." + (extension == null || extension.isEmpty() ? "mp4" : extension); }
     String episodeUrl(String episodeId, String extension) { return base + "/series/" + enc(user) + "/" + enc(pass) + "/" + episodeId + "." + (extension == null || extension.isEmpty() ? "mp4" : extension); }
+
+    /* categoryId null: every channel of the account */
+    JSONArray liveStreams(String categoryId) throws Exception { return new JSONArray(fetch(api("get_live_streams") + (categoryId == null ? "" : "&category_id=" + enc(categoryId)))); }
 }

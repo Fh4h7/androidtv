@@ -15,7 +15,8 @@ import java.net.URL;
 import java.util.ArrayList;
 import java.util.List;
 
-/* IPTV for the native side (VideoPlane's static calls reach it): the Xtream account's local addon (XtreamAddon), a
+/* IPTV for the native side (VideoPlane's static calls reach it): the Xtream account's local addon (XtreamAddon: live channels,
+   films and series), a
    check of the account that runs on a thread (the screen reads loginState() each frame), and the commentary list
    (an M3U fetched and read on a thread, listLines() once it is in). No password or address is ever logged. */
 final class Iptv {
@@ -32,15 +33,15 @@ final class Iptv {
                     l.add(new XtreamAddon.Ch(id, o.optString("name"), o.optString("stream_icon"), o.optString("category_id"))); } return l; }
             public String url(String id, String ext) { return c.liveUrl(id, ext); }
             public String ext() { return c.ext; }
-            private List<XtreamAddon.Cat> cats(JSONArray a) { List<XtreamAddon.Cat> l = new ArrayList<>(); for (int i=0;i<a.length();i++) { JSONObject o=a.optJSONObject(i); if(o!=null) l.add(new XtreamAddon.Cat(o.optString("category_id"),o.optString("category_name"))); } return l; }
-            public List<XtreamAddon.Cat> movieCategories() throws Exception { try { return cats(c.movieCategories()); } catch (Exception e) { return new ArrayList<>(); } }
-            public List<XtreamAddon.Cat> seriesCategories() throws Exception { try { return cats(c.seriesCategories()); } catch (Exception e) { return new ArrayList<>(); } }
-            private List<XtreamAddon.Vod> vod(JSONArray a) { List<XtreamAddon.Vod> l=new ArrayList<>(); for(int i=0;i<a.length();i++){ JSONObject o=a.optJSONObject(i); if(o==null)continue; String id=o.optString("stream_id",o.optString("series_id")); if(id.isEmpty())continue; JSONObject info=o.optJSONObject("info"); String ext=o.optString("container_extension","mp4"); l.add(new XtreamAddon.Vod(id,o.optString("name"),o.optString("stream_icon",o.optString("cover")),o.optString("category_id"),ext,info==null?"":info.optString("plot"),info==null?"":info.optString("releasedate"))); } return l; }
-            public List<XtreamAddon.Vod> movies(String cat) throws Exception { return vod(c.movies(cat)); }
-            public List<XtreamAddon.Vod> series(String cat) throws Exception { return vod(c.series(cat)); }
-            public List<XtreamAddon.Episode> episodes(String seriesId) throws Exception { List<XtreamAddon.Episode> out=new ArrayList<>(); JSONObject root=c.seriesInfo(seriesId); JSONObject seasons=root.optJSONObject("episodes"); if(seasons==null)return out; java.util.Iterator<String> keys=seasons.keys(); while(keys.hasNext()){String season=keys.next(); JSONArray a=seasons.optJSONArray(season); if(a==null)continue; for(int i=0;i<a.length();i++){JSONObject e=a.optJSONObject(i);if(e==null)continue;String id=e.optString("id");if(id.isEmpty())continue;out.add(new XtreamAddon.Episode(id,e.optString("title",e.optString("episode_num","Episode")),e.optString("container_extension","mp4"),season,e.optString("episode_num",String.valueOf(i+1))));}} return out; }
-            public String movieUrl(String id,String ext) { return c.movieUrl(id,ext); }
-            public String episodeUrl(String id,String ext) { return c.episodeUrl(id,ext); }
+            /* films and series: the same account's other lists (XtreamParse reads what the panel answers) */
+            public List<XtreamAddon.Cat> vodCategories() throws Exception { return XtreamParse.cats(c.vodCategories()); }
+            public List<XtreamAddon.Vid> vodStreams(String cat) throws Exception { return XtreamParse.list(c.vodStreams(cat), false); }
+            public XtreamAddon.Vid vodInfo(String id) throws Exception { return XtreamParse.vodInfo(c.vodInfo(id), id); }
+            public String movieUrl(String id, String ext) { return c.movieUrl(id, ext); }
+            public List<XtreamAddon.Cat> seriesCategories() throws Exception { return XtreamParse.cats(c.seriesCategories()); }
+            public List<XtreamAddon.Vid> seriesList(String cat) throws Exception { return XtreamParse.list(c.seriesList(cat), true); }
+            public XtreamAddon.Show seriesInfo(String id) throws Exception { return XtreamParse.series(c.seriesInfo(id), id); }
+            public String episodeUrl(String epId, String ext) { return c.episodeUrl(epId, ext); }
         };
     }
     /* the addon running for this account; its port (0: it could not start) */
