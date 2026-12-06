@@ -18,13 +18,33 @@ final class DelayLine {
         return (int) Math.min(b, lim);
     }
 
-    /* the stream's format changed (or it starts over): an empty history, the ring made for two minutes of it */
+    static final int MIN_RING_MS = 20_000;     /* on a TV that cannot spare the two minutes the ring is made smaller, down to this, then the sound passes undelayed */
+    private boolean shrunk;                    /* the ring is smaller than two minutes (the memory did not allow more) */
+    boolean shrunk() { return shrunk; }
+    int ringBytes() { return ring.length; }
+
+    /* the stream's format changed (or it starts over): an empty history, the ring made for two minutes of it. When the
+       memory does not allow that much, half of it, and half again, to MIN_RING_MS; never an OutOfMemoryError for the player */
     void configure(int sampleRate, int channels, int delayMs) {
         rate = Math.max(1, sampleRate); frameBytes = Math.max(2, channels * 2);
         long want = (long) rate * (MAX_MS + 500) / 1000 * frameBytes;
-        int c = (int) Math.min(want, MAX_RING); c -= c % frameBytes;
-        if (ring.length != c) ring = new byte[c]; else java.util.Arrays.fill(ring, (byte) 0);
-        total = 0; delayBytes = bytesFor(delayMs);
+        int c = (int) Math.min(want, MAX_RING); c -= c % frameBytes; int full = c;
+        long floor = (long) rate * MIN_RING_MS / 1000 * frameBytes;
+        if (ring.length == c) java.util.Arrays.fill(ring, (byte) 0);
+        else { ring = new byte[0];   /* (the old one let go first: the new one may need its room) */
+            while (true) { try { ring = new byte[c]; break; } catch (OutOfMemoryError oom) { c = c / 2; c -= c % frameBytes; if (c < floor) { c = 0; break; } } }
+            if (c == 0) ring = new byte[0]; }
+        shrunk = ring.length < full; total = 0; delayBytes = bytesFor(delayMs);
+    }
+    /* the stream was away for ms (a reload, a reconnect): the time it was missing counts as silence, so what plays now is still
+       what went in delayMs ago by the clock, not delayMs ago by the bytes. The sound kept stays */
+    void skipMs(int ms) {
+        int cap = ring.length; if (cap == 0 || ms <= 0) return;
+        long b = (long) rate * ms / 1000 * frameBytes; b -= b % frameBytes; if (b <= 0) return;
+        if (b >= cap) { java.util.Arrays.fill(ring, (byte) 0); total += b; return; }
+        int w = (int) (total % cap); long left = b;
+        while (left > 0) { int n = (int) Math.min(left, (long) (cap - w)); java.util.Arrays.fill(ring, w, w + n, (byte) 0); w = (w + n) % cap; left -= n; }
+        total += b;
     }
     /* another shift: the sound kept stays, only the place it is read from moves */
     void setDelayMs(int delayMs) { delayBytes = bytesFor(delayMs); }

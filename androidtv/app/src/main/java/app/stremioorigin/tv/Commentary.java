@@ -44,8 +44,16 @@ final class Commentary {
     private static String cleanUrl = "", hdrUa = ""; private static java.util.Map<String, String> hdrs = new java.util.HashMap<>();
     private static int attempt, gen;
     private static volatile int bufMs; private static volatile long readyAt; private static boolean polling;
-    private static volatile boolean lastFull, liveOn;   /* liveOn: the channel playing is a live one (whether or not a commentary is chosen yet) */   /* the last load was a film-style full-screen one (a preview or trailer is not) */
+    private static volatile boolean lastFull;   /* the last load was a film-style full-screen one (a preview or trailer is not) */
     private static boolean wanted;   /* a live channel is open and the commentary should be playing with it */
+    /* The commentary is a stream of its own, not the channel's: the channel reloading (a retry, another audio track, the next
+       stream of a failover, a zap) is no reason to start it over, and starting over means a new empty time shift: all that
+       silence again, as long as the shift. So when the channel is let go the commentary keeps going, muted, for GRACE_MS; a
+       channel loaded in that time finds it running, with its sound kept. After that, or when something else opens, it stops. */
+    private static final long GRACE_MS = 10_000;
+    private static String playingUrl = "";   /* the address the running commentary was started with */
+    private static final Runnable graceStop = new Runnable() { @Override public void run() { if (!wanted) { MainActivity.log("[commentary] no channel came back: stopped"); stop(); } } };
+    private static void commVolume() { if (ap != null) ap.setVolume(wanted ? commPct / 100f : 0f); }
 
     private static void run(Runnable r) { if (Looper.myLooper() == Looper.getMainLooper()) r.run(); else ui.post(r); }
 
@@ -56,8 +64,8 @@ final class Commentary {
     /* the RAM panel (read from the native side, any thread): what the commentary player holds ahead, what the time shift
        holds now (it fills as the sound plays, up to the shift), and the most it can hold (the shift) */
     static int bufferedMs() { return bufMs; }
-    static int filledMs() { long t = readyAt; return t == 0 ? 0 : (int) Math.max(0, Math.min((long) delayMs, android.os.SystemClock.elapsedRealtime() - t)); }
-    static int targetMs() { return delayMs; }
+    static int filledMs() { return readyAt == 0 ? 0 : Math.max(0, Math.min(delayMs, delay.filledMs())); }   /* (what the time shift really holds, up to the shift) */
+    static int targetMs() { int ring = delay.targetMs(); return ring > 0 && ring < delayMs ? ring : delayMs; }   /* (the shift, or the most the memory lets it be: the panel shows the real limit) */
     private static final Runnable poll = new Runnable() { @Override public void run() {
         if (ap == null) { bufMs = 0; polling = false; return; }
         bufMs = state == 0 ? 0 : (int) Math.max(0L, Math.min((long) Integer.MAX_VALUE, ap.getTotalBufferedDuration()));
@@ -65,14 +73,8 @@ final class Commentary {
 
     /* a preview taken over by the player as it plays: no load, so the commentary is told here */
     static void onAdopt(boolean live) {
-        lastFull = true; liveOn = live; stopTok++;
-        run(Commentary::refresh);
-    }
-    /* what should be playing now: a commentary needs a live channel open full screen AND a stream chosen, in whatever order
-       the two came (a stream chosen after the channel opened used to wait for the next channel to start) */
-    private static void refresh() {
-        wanted = liveOn && lastFull && !url.isEmpty();
-        if (wanted) { if (state == 0 || state == 3) begin(); } else if (state != 0) stop();
+        wanted = live && !url.isEmpty();
+        if (wanted) beginOrKeep(); else stop();
     }
     static String error() { return error; }
 
@@ -80,35 +82,36 @@ final class Commentary {
     static void set(String u, int delayMs0, int origPct0, int commPct0) {
         final String nu = u == null ? "" : u; delayMs = Math.max(0, Math.min(DelayLine.MAX_MS, delayMs0)); origPct = Math.max(0, Math.min(100, origPct0)); commPct = Math.max(0, Math.min(100, commPct0));
         final boolean changed = !nu.equals(url); url = nu; delay.setDelayMs(delayMs);
-        run(() -> { if (ap != null) ap.setVolume(commPct / 100f); VideoPlane.applyVolume();
-            if (changed || state == 3) { if (nu.isEmpty()) stop(); else { wanted = liveOn && lastFull; if (wanted) begin(); } } });
+        run(() -> { commVolume(); VideoPlane.applyVolume();
+            if (changed || state == 3) { if (nu.isEmpty()) stop(); else if (wanted) begin(); } });
     }
     static void setDelay(int ms) { delayMs = Math.max(0, Math.min(DelayLine.MAX_MS, ms)); delay.setDelayMs(delayMs); }
 
     /* the channel's own player was loaded: a live one opened full screen starts the commentary with it, anything else ends it */
     static void onVideoLoad(boolean live, boolean fullScreen) {
-        lastFull = fullScreen; liveOn = live; stopTok++;
-        run(() -> {
-            wanted = liveOn && lastFull && !url.isEmpty();
-            /* a commentary already playing goes on when the channel's player loads again (a stall recovered, the live edge rejoined, another
-               channel zapped to). It was started again each time: its buffer and the sound held by the time shift were emptied, so it fell
-               silent for the whole shift, just when the channel itself had hiccuped (that was the stutter, and the buffer going to zero) */
-            if (wanted) { if (state == 0 || state == 3) begin(); }
-            else if (state != 0) stopSoon();   /* (not live yet, maybe: video_set_live comes after the load; onLive then keeps it) */
-        });
-    }
-    private static int stopTok;
-    /* the commentary ends in a moment, unless a live channel is open again by then (a reload is an unload and a load close together) */
-    private static void stopSoon() {
-        final int t = ++stopTok;
-        ui.postDelayed(() -> { if (t == stopTok && !(liveOn && lastFull && !url.isEmpty())) stop(); }, 1500);
+        lastFull = fullScreen;
+        wanted = live && fullScreen && !url.isEmpty();
+        if (wanted) beginOrKeep(); else stop();
     }
     /* the source was marked live AFTER its load (video_set_live comes after video_load, so the load itself said "not live") */
     static void onLive(boolean live) {
-        liveOn = live;
-        run(Commentary::refresh);
+        run(() -> {
+            wanted = live && lastFull && !url.isEmpty();
+            if (wanted) { if (state == 0 || state == 3) begin(); else beginOrKeep(); } else stop();
+        });
     }
-    static void onVideoUnload() { liveOn = false; wanted = false; run(() -> { if (state != 0) stopSoon(); }); }
+    static void onVideoUnload() {
+        wanted = false;
+        run(() -> { if (ap != null && (state == 1 || state == 2) && !url.isEmpty()) { commVolume(); VideoPlane.applyVolume(); ui.removeCallbacks(graceStop); ui.postDelayed(graceStop, GRACE_MS); }   /* (muted, still going: a channel may come back) */
+            else stop(); });
+    }
+    /* a channel was loaded: the commentary running with the same stream just goes on (its sound back, its time shift as it was), else it starts */
+    private static void beginOrKeep() {
+        run(() -> {
+            ui.removeCallbacks(graceStop);
+            if (ap != null && (state == 1 || state == 2) && url.equals(playingUrl)) { commVolume(); VideoPlane.applyVolume(); MainActivity.log("[commentary] kept running across the channel's reload (" + delay.filledMs() / 1000 + " s of sound kept)"); return; }
+            begin(); });
+    }
 
     private static void ensure() {
         if (ap != null) return; Context a = MainActivity.self; if (a == null) return;
@@ -119,13 +122,12 @@ final class Commentary {
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON).setEnableDecoderFallback(true);
         DefaultTrackSelector sel = new DefaultTrackSelector(a);
         sel.setParameters(sel.buildUponParameters().setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, true).setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).setTunnelingEnabled(false));
-        /* a longer buffer: a gap in the stream comes out again after the time shift, so it is better filled ahead (the start waits are hidden by the shift) */
-        DefaultLoadControl lc = new DefaultLoadControl.Builder().setBufferDurationsMs(15000, 40000, 2500, 5000).setTargetBufferBytes(16 * 1024 * 1024).setPrioritizeTimeOverSizeThresholds(true).build();
+        DefaultLoadControl lc = new DefaultLoadControl.Builder().setBufferDurationsMs(4000, 15000, 1000, 2000).setTargetBufferBytes(4 * 1024 * 1024).build();
         DefaultHttpDataSource.Factory http = new DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true).setUserAgent("StremioOrigin/1.1 (Android TV)").setConnectTimeoutMs(20000).setReadTimeoutMs(30000);
         ap = new ExoPlayer.Builder(a, rf).setTrackSelector(sel).setLoadControl(lc).setMediaSourceFactory(new DefaultMediaSourceFactory(new DefaultDataSource.Factory(a, http))).build();
         /* no audio focus of its own: the channel's player holds it (a second holder would make each pause the other) */
         ap.setAudioAttributes(new androidx.media3.common.AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_SPEECH).build(), false);
-        ap.setVolume(commPct / 100f);
+        commVolume();
         if (!polling) { polling = true; ui.post(poll); }
         ap.addListener(new Player.Listener() {
             @Override public void onPlaybackStateChanged(int s) { if (s == Player.STATE_READY && state != 3) { state = 2; if (readyAt == 0) readyAt = android.os.SystemClock.elapsedRealtime(); VideoPlane.applyVolume(); } }
@@ -163,17 +165,17 @@ final class Commentary {
     private static void begin() {
         run(() -> {
             if (url.isEmpty()) return; ensure(); if (ap == null) return;
-            gen++; attempt = 0; readyAt = 0; parseUrl();
+            ui.removeCallbacks(graceStop); gen++; attempt = 0; readyAt = 0; parseUrl(); playingUrl = url;
             error = ""; state = 1; MainActivity.log("[commentary] start (shift " + delayMs + " ms, channel at " + origPct + " %)");
             startPlay();
         });
     }
     private static void stop() {
-        state = 0; error = ""; gen++; readyAt = 0;
+        state = 0; error = ""; gen++; readyAt = 0; playingUrl = ""; ui.removeCallbacks(graceStop);
         run(() -> { if (ap != null) { ap.stop(); ap.clearMediaItems(); } VideoPlane.applyVolume(); });
     }
     static void pause() { run(() -> { if (ap != null && state != 0) ap.pause(); }); }
     static void resume() { run(() -> { if (ap != null && state != 0 && wanted) ap.play(); }); }
     /* the app is not seen (or the player is let go): nothing keeps playing behind it */
-    static void release() { wanted = false; state = 0; gen++; run(() -> { if (ap != null) { ap.release(); ap = null; } }); }
+    static void release() { wanted = false; state = 0; gen++; playingUrl = ""; ui.removeCallbacks(graceStop); run(() -> { if (ap != null) { ap.release(); ap = null; } }); }
 }

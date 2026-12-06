@@ -1,46 +1,47 @@
 nohup: ignoring input
 
-=== 18:39 1/7 system packages
+=== 18:50 1/7 system packages
 
-=== 18:40 2/7 Android SDK + NDK 27.2.12479018
+=== 18:50 2/7 Android SDK + NDK 27.2.12479018
 
-=== 18:40 3/7 Gradle 8.11.1
+=== 18:51 3/7 Gradle 8.11.1
 
-=== 18:40 4/7 sources: SDL2 2.30.12, mbedTLS 3.6.2, curl 8.11.1
+=== 18:51 4/7 sources: SDL2 2.30.12, mbedTLS 3.6.2, curl 8.11.1
 
-=== 18:40 5/7 patching the Mac-only lines of the scripts (a copy of nothing is committed: do not 'git add' tools/)
+=== 18:51 5/7 patching the Mac-only lines of the scripts (a copy of nothing is committed: do not 'git add' tools/)
 
-=== 18:40 6/7 native libraries and the app, 64-bit then 32-bit (the long part: 30-60 minutes)
+=== 18:51 6/7 native libraries and the app, 64-bit then 32-bit (the long part: 30-60 minutes)
 
-=== 18:40    deps for arm64-v8a
+=== 18:51    deps for arm64-v8a
 /workspaces/androidtv/build/atv-arm64-v8a/deps/lib/libSDL2.so  5.3 MB
 /workspaces/androidtv/build/atv-arm64-v8a/deps/lib/libcurl.so  8.4 MB
 
-=== 18:40    app for atv-arm64
+=== 18:51    app for atv-arm64
 == keys built in: none (/home/codespace/origin-build/keys.env)
 == crash reports: off (no CRASH_URL)
 == account entries: off (no secret)
 == app (atv-arm64)
 /workspaces/androidtv/build/atv-arm64-v8a/libmain.so  8.3 MB
 
-=== 18:40    deps for armeabi-v7a
+=== 18:51    deps for armeabi-v7a
 /workspaces/androidtv/build/atv-armeabi-v7a/deps/lib/libSDL2.so  4.1 MB
 /workspaces/androidtv/build/atv-armeabi-v7a/deps/lib/libcurl.so  6.3 MB
 
-=== 18:40    app for atv-armv7
+=== 18:51    app for atv-armv7
 == keys built in: none (/home/codespace/origin-build/keys.env)
 == crash reports: off (no CRASH_URL)
 == account entries: off (no secret)
 == app (atv-armv7)
 /workspaces/androidtv/build/atv-armeabi-v7a/libmain.so  8.1 MB
 
-=== 18:40 7/7 packing the APK
+=== 18:51 7/7 packing the APK
 JDK: /usr/lib/jvm/java-17-openjdk-amd64
 note: no /workspaces/androidtv/build/atv-arm64-v8a/libsbengine.so (torrents will not play)
 note: no /workspaces/androidtv/build/atv-arm64-v8a/libsbdts.so (no Dolby Vision conversion)
 note: no /workspaces/androidtv/build/atv-armeabi-v7a/libsbengine.so (torrents will not play)
 note: no /workspaces/androidtv/build/atv-armeabi-v7a/libsbdts.so (no Dolby Vision conversion)
 == crash reports in this APK: off
+Starting a Gradle Daemon, 1 incompatible and 1 stopped Daemons could not be reused, use --status for details
 WARNING: We recommend using a newer Android Gradle plugin to use compileSdk = 36
 
 This Android Gradle plugin (8.7.3) was tested up to compileSdk = 35.
@@ -108,10 +109,10 @@ Note: Recompile with -Xlint:deprecation for details.
 > Task :app:assembleDebug
 [Incubating] Problems report is available at: file:///workspaces/androidtv/androidtv/build/reports/problems/problems-report.html
 
-BUILD SUCCESSFUL in 4s
+BUILD SUCCESSFUL in 50s
 34 actionable tasks: 4 executed, 30 up-to-date
 APK: /workspaces/androidtv/dist/stremio-origin-androidtv-1.2.1-debug.apk (31M), both processors: libSDL2.so libcurl.so libffmpegJNI.so libmain.so 
 
 === DONE. The APK:
--rw-rw-rw- 1 codespace codespace 31670106 Dec  6 18:40 androidtv/app/build/outputs/apk/debug/app-debug.apk
--rw-rw-rw- 1 codespace codespace 31670106 Dec  6 18:40 dist/stremio-origin-androidtv-1.2.1-debug.apk
+-rw-rw-rw- 1 codespace codespace 31670106 Dec  6 18:52 androidtv/app/build/outputs/apk/debug/app-debug.apk
+-rw-rw-rw- 1 codespace codespace 31670106 Dec  6 18:52 dist/stremio-origin-androidtv-1.2.1-debug.apk

@@ -16,6 +16,7 @@ final class DelayAudioProcessor extends BaseAudioProcessor {
     private final DelayLine line = new DelayLine();
     private volatile int wantMs;          /* set from any thread */
     private int appliedMs = -1, rate = 48000, channels = 2;
+    private boolean configured, gapPending; private long lastInAt;   /* gapPending: a flush came, the next sound says how long the stream was away */
     private byte[] in = new byte[0], out = new byte[0];
 
     int filledMs() { return line.filledMs(); }
@@ -25,16 +26,24 @@ final class DelayAudioProcessor extends BaseAudioProcessor {
 
     @Override protected AudioProcessor.AudioFormat onConfigure(AudioProcessor.AudioFormat f) throws UnhandledAudioFormatException {
         if (f.encoding != C.ENCODING_PCM_16BIT) return AudioProcessor.AudioFormat.NOT_SET;   /* (not 16-bit PCM: left alone, the sound plays undelayed instead of the player failing) */
-        rate = f.sampleRate; channels = f.channelCount; line.configure(rate, channels, wantMs); appliedMs = wantMs;
+        if (configured && rate == f.sampleRate && channels == f.channelCount) { appliedMs = -1; return f; }   /* (the same format again, after a reload: the sound kept stays) */
+        rate = f.sampleRate; channels = f.channelCount; line.configure(rate, channels, wantMs); appliedMs = wantMs; configured = true; lastInAt = 0; gapPending = false;
+        MainActivity.log("[delay] " + rate + " Hz, " + channels + " ch: ring " + (line.targetMs() / 1000) + " s" + (line.shrunk() ? " (SMALLER than two minutes: the memory did not allow more)" : ""));
         return f;
     }
     @Override public void queueInput(ByteBuffer input) {
         int n = input.remaining(); if (n == 0) return;
         if (wantMs != appliedMs) { line.setDelayMs(wantMs); appliedMs = wantMs; }
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (gapPending) { gapPending = false; long gap = lastInAt == 0 ? 0 : now - lastInAt;   /* (a short stop is nothing; a long one is time the sound did not come) */
+            if (gap > 1500) { int g = (int) Math.min(gap, (long) DelayLine.MAX_MS); line.skipMs(g); MainActivity.log("[delay] the sound was away " + g + " ms: counted as silence, " + line.filledMs() / 1000 + " s kept"); } }
+        lastInAt = now;
         if (in.length < n) { in = new byte[n]; out = new byte[n]; }
         input.get(in, 0, n); line.process(in, 0, n, out, 0);
         replaceOutputBuffer(n).put(out, 0, n).flip();
     }
-    @Override protected void onFlush() { line.configure(rate, channels, wantMs); appliedMs = wantMs; }   /* (a seek or a restart: the delay starts over) */
-    @Override protected void onReset() { in = new byte[0]; out = new byte[0]; }
+    /* a flush (the player re-prepared, the stream came again): the sound kept stays, so the shift is not heard as that much silence all over
+       again. It only notes that the stream may have been away; the next sound counts how long */
+    @Override protected void onFlush() { if (configured) gapPending = true; MainActivity.log("[delay] flush: " + line.filledMs() / 1000 + " s of sound kept"); }
+    @Override protected void onReset() { in = new byte[0]; out = new byte[0]; configured = false; }   /* (the player let go: the next stream starts with an empty history) */
 }
