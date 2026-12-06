@@ -55,6 +55,11 @@ int iptv_plat_comment_state(void) { JNIEnv *e = atv_env(); static jmethodID m; i
 static int int_call(const char *name, jmethodID *cache) {
   JNIEnv *e = atv_env(); if (!*cache) *cache = atv_method(e, VP, name, "()I"); if (!*cache) return 0;
   jint r = (*e)->CallStaticIntMethod(e, atv_class(e, VP), *cache); return atv_check(e) ? (int)r : 0; }
+/* "live \t films \t series \t liveAll \t filmsAll \t seriesAll" -> out[6]; 0 when the account is not running */
+int iptv_plat_counts(int out[6]) {
+  char *t = str_call("iptvCounts"); if (!t) return 0; int n = 0; char *p = t;
+  for (; n < 6; n++) { char *e; long v = strtol(p, &e, 10); if (e == p) break; out[n] = (int)v; p = e; while (*p == '\t') p++; }
+  free(t); return n == 6; }
 int iptv_plat_comment_stat(int which) {
   static jmethodID mb, mf, mt;
   return which == 0 ? int_call("commentBuf", &mb) : which == 1 ? int_call("commentFill", &mf) : int_call("commentTarget", &mt); }

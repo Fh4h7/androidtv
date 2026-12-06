@@ -16,5 +16,8 @@
   "The file cannot be read: pick it with Choose a file": "لا يمكن قراءة الملف: اختره بزر اختيار ملف M3U",
   "This device has no file picker: type the file's path instead": "لا يوجد مستعرض ملفات في هذا الجهاز: اكتب مسار الملف بدلاً من ذلك",
   "The app is not ready": "التطبيق غير جاهز",
-  "Choosing a file is not available on this device": "اختيار الملف غير متاح على هذا الجهاز"
+  "Choosing a file is not available on this device": "اختيار الملف غير متاح على هذا الجهاز",
+  "Search": "بحث",
+  "Type a channel name": "اكتب اسم القناة",
+  "No channel matches your search.": "لا توجد قناة تطابق بحثك."
 }

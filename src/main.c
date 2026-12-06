@@ -404,8 +404,9 @@ int main(int argc, char **argv) {
   app_register(SCR_LOGIN, &loginScreen); app_register(SCR_HOME, &homeScreen); app_register(SCR_DISC, &discScreen); app_register(SCR_LIB, &libScreen);
   app_register(SCR_DETAIL, &detailScreen); app_register(SCR_SIM, &simScreen); app_register(SCR_SEARCH, &searchScreen); app_register(SCR_SET, &setScreen); app_register(SCR_IPTV, &iptvScreen); app_register(SCR_IPTVTAB, &iptvTabScreen); app_card_menu_hook = cwmenu_show;
   iptv_boot(); /* (the IPTV account's addon and the commentary settings) */
-  if (sb_signed_in() || iptv_configured() || getenv("SB_SKIP_LOGIN")) { app_go(SCR_HOME, NULL, 1); splash_start(1, 0); } /* SB_SKIP_LOGIN: the default rows without an account (development) */
-  else { app_splash_done = 1; app_go(SCR_LOGIN, NULL, 1); }
+  /* IPTV-only fork: with an account, straight to the channels; without one, the IPTV account page (no Stremio sign-in) */
+  if (iptv_configured() || getenv("SB_SKIP_LOGIN")) { topNav.idx = NAV_IPTV; app_go(SCR_IPTVTAB, NULL, 1); splash_start(1, 0); }
+  else { app_splash_done = 1; app_go(SCR_IPTV, IPTV_FROM_LOGIN, 1); }
 
   const char *shot = getenv("SB_SHOT"); int shotAt = shot ? atoi(getenv("SB_SHOT_FRAME") ? getenv("SB_SHOT_FRAME") : "40") : -1;
   const char *script = getenv("SB_SCRIPT");

@@ -63,6 +63,7 @@ void  iptv_plat_comment_set(const char *url, int delayMs, int origPct, int commP
 void  iptv_plat_comment_delay(int ms);
 int   iptv_plat_comment_state(void);
 void  iptv_plat_comment_attach(int live);
+int   iptv_plat_counts(int out[6]);                  /* what the account holds: live, films, series (offered), then live, films, series (the panel's); -1 not read yet; 0 when there is no answer */
 int   iptv_plat_comment_stat(int which);              /* 0 the player's buffer, 1 the time shift's RAM now, 2 its most (ms) */
 void  iptv_plat_chan_mute(int on);
 int   iptv_plat_chan_muted(void);

@@ -433,6 +433,7 @@ public final class VideoPlane {
     public static void iptvLogin(String server, String user, String pass, boolean hideAdult) { Iptv.login(server, user, pass, hideAdult); }
     public static String iptvLoginState() { return Iptv.loginState(); }
     public static String iptvAccount() { return Iptv.account(); }
+    public static String iptvCounts() { return Iptv.counts(); }   /* "live \t films \t series \t liveAll \t filmsAll \t seriesAll"; -1: not read yet */
     public static void listLoad(String url) { Iptv.loadList(url); }
     public static String listState() { return Iptv.listState(); }
     public static String listLines() { return Iptv.listLines(); }

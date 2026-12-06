@@ -125,7 +125,7 @@ static void on_cmd(int cmd, double pos) { static const char *N[] = { "", "pause"
 static void on_track(const char *k, const char *id, int ms) { app_activity(); player_cast_track(k, id, ms); }
 static int on_state(double *pos, double *dur, char *title, int cap) { int s = player_cast_state(pos, dur, title, cap); if (s && !title[0]) snprintf(title, (size_t)cap, "%s", castTitle); return s; } /* (no title known here: the phone's own) */
 static void on_key(int k) { if (saver_on()) { app_activity(); return; } app_activity(); /* (the key that wakes it does nothing else, as the remote's) */
-  if (k == CAST_K_HOME) { if (player_open()) player_cast(4, 0); else app_go(SCR_HOME, NULL, 1); return; }
+  if (k == CAST_K_HOME) { if (player_open()) player_cast(4, 0); else app_go(SCR_IPTVTAB, NULL, 1); return; }
   static const int M[] = { 0, K_UP, K_DOWN, K_LEFT, K_RIGHT, K_OK, K_BACK, 0, K_PLAY, K_PAUSE };
   int ak = k > 0 && k < 10 ? M[k] : 0; if (!ak) return; app_key(ak, 1, 0); app_key(ak, 0, 0);
 }

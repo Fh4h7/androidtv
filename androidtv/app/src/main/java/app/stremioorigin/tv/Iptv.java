@@ -53,6 +53,9 @@ final class Iptv {
     static synchronized int port() { return addon == null ? 0 : addon.port(); }
     static synchronized void stop() { if (addon != null) addon.stop(); addon = null; client = null; }
     static synchronized void refresh() { if (addon != null) addon.refresh(); }
+    /* what the account holds, for the IPTV settings: "live \t films \t series \t liveAll \t filmsAll \t seriesAll" (the first three: what the app offers, the
+       others: what the panel has; -1 where it is not read yet: the lists are fetched in the background, so ask again each frame or two); "" with no account */
+    static synchronized String counts() { return addon == null ? "" : addon.counts(); }
 
     /* the account checked, then its addon started; loginState(): "busy", "ok" or "err:<reason>" */
     static void login(final String server, final String user, final String pass, final boolean hideAdult) {
