@@ -16,7 +16,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#define REST 0.5      /* the remote rests this long on a channel before its preview is looked for; and before the one playing gives way to it */
+#define REST 0.35     /* the remote rests this long on a channel before its preview is looked for; and before the one playing gives way to it */
 #define STEADY 0.35   /* playing this long before it shows (the TV says playing a few frames before the picture) */
 #ifdef SB_ANDROIDTV
 #define GIVEUP 20.0   /* loaded and still no picture: none (Android TV's player takes longer to its first picture on some channels) */
