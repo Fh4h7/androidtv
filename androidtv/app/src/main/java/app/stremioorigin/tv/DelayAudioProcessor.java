@@ -16,11 +16,17 @@ final class DelayAudioProcessor extends BaseAudioProcessor {
     private final DelayLine line = new DelayLine();
     private volatile int wantMs;          /* set from any thread */
     private int appliedMs = -1, rate = 48000, channels = 2;
+    private volatile boolean wipe;      /* a new stream starts (Commentary.begin) or the commentary ended: what is kept belongs to another one */
     private boolean configured, gapPending; private long lastInAt;   /* gapPending: a flush came, the next sound says how long the stream was away */
     private byte[] in = new byte[0], out = new byte[0];
 
     int filledMs() { return line.filledMs(); }
     int targetMs() { return line.targetMs(); }
+
+    /* the next stream is not the last one: its time shift starts empty. Without this, the sound kept of the previous commentary (another
+       commentator's channel) would come out after the shift, one stream after another. Applied at the next flush or sound, on the audio thread */
+    void wipeHistory() { wipe = true; }
+    private void wipeNow() { wipe = false; gapPending = false; lastInAt = 0; if (configured) { line.configure(rate, channels, wantMs); appliedMs = wantMs; } }
 
     void setDelayMs(int ms) { wantMs = Math.max(0, Math.min(DelayLine.MAX_MS, ms)); }
 
@@ -33,10 +39,11 @@ final class DelayAudioProcessor extends BaseAudioProcessor {
     }
     @Override public void queueInput(ByteBuffer input) {
         int n = input.remaining(); if (n == 0) return;
+        if (wipe) wipeNow();
         if (wantMs != appliedMs) { line.setDelayMs(wantMs); appliedMs = wantMs; }
         long now = android.os.SystemClock.elapsedRealtime();
         if (gapPending) { gapPending = false; long gap = lastInAt == 0 ? 0 : now - lastInAt;   /* (a short stop is nothing; a long one is time the sound did not come) */
-            if (gap > 1500) { int g = (int) Math.min(gap, (long) DelayLine.MAX_MS); line.skipMs(g); MainActivity.log("[delay] the sound was away " + g + " ms: counted as silence, " + line.filledMs() / 1000 + " s kept"); } }
+            if (gap > 1500 && wantMs > 0) { int g = (int) Math.min(gap, (long) wantMs);   /* (more than the shift changes nothing: it is all silence by then) */ line.skipMs(g); MainActivity.log("[delay] the sound was away " + g + " ms: counted as silence, " + line.filledMs() / 1000 + " s kept"); } }
         lastInAt = now;
         if (in.length < n) { in = new byte[n]; out = new byte[n]; }
         input.get(in, 0, n); line.process(in, 0, n, out, 0);
@@ -44,6 +51,6 @@ final class DelayAudioProcessor extends BaseAudioProcessor {
     }
     /* a flush (the player re-prepared, the stream came again): the sound kept stays, so the shift is not heard as that much silence all over
        again. It only notes that the stream may have been away; the next sound counts how long */
-    @Override protected void onFlush() { if (configured) gapPending = true; MainActivity.log("[delay] flush: " + line.filledMs() / 1000 + " s of sound kept"); }
+    @Override protected void onFlush() { if (wipe) { wipeNow(); MainActivity.log("[delay] a new stream: the time shift starts empty"); return; } if (configured) gapPending = true; MainActivity.log("[delay] flush: " + line.filledMs() / 1000 + " s of sound kept"); }
     @Override protected void onReset() { in = new byte[0]; out = new byte[0]; configured = false; }   /* (the player let go: the next stream starts with an empty history) */
 }

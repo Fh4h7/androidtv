@@ -53,7 +53,8 @@ final class Commentary {
     private static final long GRACE_MS = 10_000;
     private static String playingUrl = "";   /* the address the running commentary was started with */
     private static final Runnable graceStop = new Runnable() { @Override public void run() { if (!wanted) { MainActivity.log("[commentary] no channel came back: stopped"); stop(); } } };
-    private static void commVolume() { if (ap != null) ap.setVolume(wanted ? commPct / 100f : 0f); }
+    private static boolean muted;   /* only while the channel is let go and the commentary waits for the next one (the grace): never from anything else */
+    private static void commVolume() { if (ap != null) ap.setVolume(muted ? 0f : commPct / 100f); }
 
     private static void run(Runnable r) { if (Looper.myLooper() == Looper.getMainLooper()) r.run(); else ui.post(r); }
 
@@ -102,13 +103,13 @@ final class Commentary {
     }
     static void onVideoUnload() {
         wanted = false;
-        run(() -> { if (ap != null && (state == 1 || state == 2) && !url.isEmpty()) { commVolume(); VideoPlane.applyVolume(); ui.removeCallbacks(graceStop); ui.postDelayed(graceStop, GRACE_MS); }   /* (muted, still going: a channel may come back) */
+        run(() -> { if (ap != null && (state == 1 || state == 2) && !url.isEmpty()) { muted = true; commVolume(); VideoPlane.applyVolume(); ui.removeCallbacks(graceStop); ui.postDelayed(graceStop, GRACE_MS); }   /* (muted, still going: a channel may come back) */
             else stop(); });
     }
     /* a channel was loaded: the commentary running with the same stream just goes on (its sound back, its time shift as it was), else it starts */
     private static void beginOrKeep() {
         run(() -> {
-            ui.removeCallbacks(graceStop);
+            ui.removeCallbacks(graceStop); muted = false;
             if (ap != null && (state == 1 || state == 2) && url.equals(playingUrl)) { commVolume(); VideoPlane.applyVolume(); MainActivity.log("[commentary] kept running across the channel's reload (" + delay.filledMs() / 1000 + " s of sound kept)"); return; }
             begin(); });
     }
@@ -165,17 +166,17 @@ final class Commentary {
     private static void begin() {
         run(() -> {
             if (url.isEmpty()) return; ensure(); if (ap == null) return;
-            ui.removeCallbacks(graceStop); gen++; attempt = 0; readyAt = 0; parseUrl(); playingUrl = url;
+            ui.removeCallbacks(graceStop); muted = false; delay.wipeHistory(); gen++; attempt = 0; readyAt = 0; parseUrl(); playingUrl = url;   /* (a new run: an empty time shift, never the last stream's sound) */
             error = ""; state = 1; MainActivity.log("[commentary] start (shift " + delayMs + " ms, channel at " + origPct + " %)");
             startPlay();
         });
     }
     private static void stop() {
-        state = 0; error = ""; gen++; readyAt = 0; playingUrl = ""; ui.removeCallbacks(graceStop);
+        state = 0; error = ""; gen++; readyAt = 0; playingUrl = ""; muted = false; delay.wipeHistory(); ui.removeCallbacks(graceStop);
         run(() -> { if (ap != null) { ap.stop(); ap.clearMediaItems(); } VideoPlane.applyVolume(); });
     }
     static void pause() { run(() -> { if (ap != null && state != 0) ap.pause(); }); }
     static void resume() { run(() -> { if (ap != null && state != 0 && wanted) ap.play(); }); }
     /* the app is not seen (or the player is let go): nothing keeps playing behind it */
-    static void release() { wanted = false; state = 0; gen++; playingUrl = ""; ui.removeCallbacks(graceStop); run(() -> { if (ap != null) { ap.release(); ap = null; } }); }
+    static void release() { wanted = false; state = 0; gen++; playingUrl = ""; muted = false; delay.wipeHistory(); ui.removeCallbacks(graceStop); run(() -> { if (ap != null) { ap.release(); ap = null; } }); }
 }
