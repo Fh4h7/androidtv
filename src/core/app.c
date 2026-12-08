@@ -7,6 +7,7 @@
 #include "screens/homeedit.h"
 #include "screens/livehub.h"
 #include "screens/iptvtab.h"
+#include "screens/files.h"
 #include "platform/plat.h"
 #include "core/bgtrailer.h"
 #include "core/best.h"
@@ -414,9 +415,9 @@ static void clock_draw(void) { float W = text_width("00:00", CLOCK_PX, 600, -0.6
 
 /* ---- the top bar: centred tabs, the corner icons, one pill that glides to the focused tab ---- */
 TopNav topNav = { .idx = NAV_HOME };
-static const char *chipLabel(int i) { return i == NAV_DISC ? T("Discover") : i == NAV_HOME ? T("Home") : i == NAV_LIB ? T("Library") : T("Live TV"); }
+static const char *chipLabel(int i) { return i == NAV_DISC ? T("Discover") : i == NAV_HOME ? T("Home") : i == NAV_LIB ? T("Files") : T("Live TV"); }
 static int chipCur(int i) {
-  Scr t = i == NAV_SEARCH ? SCR_SEARCH : i == NAV_SET ? SCR_SET : i == NAV_DISC ? SCR_DISC : i == NAV_HOME ? SCR_HOME : i == NAV_LIB ? SCR_LIB : SCR_IPTVTAB;
+  Scr t = i == NAV_SEARCH ? SCR_SEARCH : i == NAV_SET ? SCR_SET : i == NAV_DISC ? SCR_DISC : i == NAV_HOME ? SCR_HOME : i == NAV_LIB ? SCR_FILES : SCR_IPTVTAB;
   return t == SCR || (t == SCR_HOME && (SCR == SCR_DETAIL || SCR == SCR_SIM));
 }
 static int chipFocused(int i) { return topNav.active && topNav.idx == i && !update_pill_focused(); } /* the update notice holds the highlight */
@@ -424,11 +425,12 @@ static int chipFocused(int i) { return topNav.active && topNav.idx == i && !upda
 static float corner_pill_w(void) { float w = clockW() + 2 * CLOCK_PAD + (profiles_on() ? CLOCK_FACE + CLOCK_IN : 0); return w < 158 ? 158 : w; } /* the clock's pill's size at rest */
 static float corner_pill_x(void) { return app_rtl() ? topNav.chipX[NAV_SEARCH] : topNav.chipX[NAV_SET]; }
 /* IPTV-only fork: the bar shows one tab (Live TV) and the Settings corner; Discover, Home, Library and Search are hidden (zero width, never focusable) */
-static int navVis(int i) { return i == NAV_SET || i == NAV_IPTV; }
+static int navVis(int i) { return i == NAV_SET || i == NAV_IPTV || i == NAV_LIB; }
 static void topnav_layout(void) {
-  int f = chipFocused(NAV_IPTV) || chipCur(NAV_IPTV); float w = text_width(chipLabel(NAV_IPTV), 32, f ? 700 : 400, 0) + 80, x = SB_W / 2 - w / 2;
-  for (int i = NAV_DISC; i <= NAV_LIB; i++) { topNav.chipX[i] = x; topNav.chipW[i] = 0; }
-  topNav.chipX[NAV_IPTV] = x; topNav.chipW[NAV_IPTV] = w;
+  float wI = text_width(chipLabel(NAV_IPTV), 32, 700, 0) + 80, wF = text_width(chipLabel(NAV_LIB), 32, 700, 0) + 80, x = SB_W / 2 - (wI + wF) / 2;
+  for (int i = NAV_DISC; i < NAV_LIB; i++) { topNav.chipX[i] = x; topNav.chipW[i] = 0; }
+  if (app_rtl()) { topNav.chipX[NAV_IPTV] = x; topNav.chipW[NAV_IPTV] = wI; topNav.chipX[NAV_LIB] = x + wI; topNav.chipW[NAV_LIB] = wF; }
+  else { topNav.chipX[NAV_LIB] = x; topNav.chipW[NAV_LIB] = wF; topNav.chipX[NAV_IPTV] = x + wF; topNav.chipW[NAV_IPTV] = wI; }
   { float pw = corner_pill_w(), px = app_rtl() ? SB_W - 40 - pw : 40; /* Settings alone in the corner pill */
     topNav.chipX[NAV_SET] = px; topNav.chipW[NAV_SET] = pw;
     topNav.chipX[NAV_SEARCH] = px; topNav.chipW[NAV_SEARCH] = 0; }
@@ -449,7 +451,7 @@ static void topnav_paint(void) {
     tween_to(&topNav.cornerF[i], f, 0.2f, EASE_CSS_EASE); tween_to(&topNav.cornerS[i], f, 0.3f, EASE_OUT); tween_to(&topNav.dotK[i], f, 0.24f, EASE_STD); }
   tween_to(&topNav.setRot, chipFocused(NAV_SET) ? 90 : 0, 0.5f, EASE_OUT);
 }
-static Scr chipScr(int i) { return i == NAV_SEARCH ? SCR_SEARCH : i == NAV_SET ? SCR_SET : i == NAV_DISC ? SCR_DISC : i == NAV_HOME ? SCR_HOME : i == NAV_LIB ? SCR_LIB : SCR_IPTVTAB; }
+static Scr chipScr(int i) { return i == NAV_SEARCH ? SCR_SEARCH : i == NAV_SET ? SCR_SET : i == NAV_DISC ? SCR_DISC : i == NAV_HOME ? SCR_HOME : i == NAV_LIB ? SCR_FILES : SCR_IPTVTAB; }
 void topnav_focus(void) { topNav.active = 1; topnav_paint(); }
 void topnav_switch(int i) {
   i = i < 0 ? 0 : i > NAV_IPTV ? NAV_IPTV : i;
@@ -466,6 +468,7 @@ static void topnav_enter_content(void) {
   extern void board_from_bar(void), lib_from_bar(void), iptvtab_from_bar(void);
   if (SCR == SCR_HOME || SCR == SCR_DISC) board_from_bar();   /* a board: its first row (Discover: its spotlight) */
   else if (SCR == SCR_LIB) lib_from_bar();                    /* the Library: its categories */
+  else if (SCR == SCR_FILES) files_from_bar();
   else if (SCR == SCR_IPTVTAB) iptvtab_from_bar();            /* the IPTV tab: its type buttons */
   else if (t != SCR_SEARCH && t != SCR_SET && screens[SCR] && screens[SCR]->key) screens[SCR]->key(K_DOWN); /* Search and Settings keep their own top highlight */
   topnav_paint();
@@ -586,7 +589,7 @@ static void face_act(int i, int b) { (void)i; (void)b; app_overlay_close(); face
 float topnav_editk; /* the Appearance studio (screens/board.c): 0..1 as it opens: the Settings + Search pill goes up and away, the tabs' capsule narrows to the studio's title; the clock pill stays (Colour and Clock show on it) */
 const char *topnav_edit_label = "Appearance"; /* the capsule's words while it is open (English: translated here) */
 /* the tabs' capsule, from its left end to its right (right to left the tabs stand the other way round) */
-static void caps_span(float *x0, float *x1) { int a = app_rtl() ? NAV_IPTV : NAV_DISC, b = app_rtl() ? NAV_DISC : NAV_IPTV; *x0 = topNav.chipX[a] - 8; *x1 = topNav.chipX[b] + topNav.chipW[b] + 8; }
+static void caps_span(float *x0, float *x1) { int a = app_rtl() ? NAV_IPTV : NAV_LIB, b = app_rtl() ? NAV_LIB : NAV_IPTV; *x0 = topNav.chipX[a] - 8; *x1 = topNav.chipX[b] + topNav.chipW[b] + 8; }
 void topnav_draw(void) {
   if (!topNav.laidOut) topnav_paint();
   int signin = SCR == SCR_LOGIN; float pg = revpanel_page_k(); /* the reviews risen into the title page: the bar goes up and away for its buttons */
@@ -627,7 +630,7 @@ void topnav_draw(void) {
       gfx_ring(px, py, sw, sh, sh / 2, 1.5f, col_alpha(col_mix(ACC2 | 0xff000000u, 0xffffffffu, 0.55f), 0.85f)); gfx_ring(px + 1.5f, py + 1.5f, sw - 3, sh - 3, sh / 2 - 1.5f, 1, WHITE_A(30)); (void)r; /* the thin glassy edge in the accent's light */
       gfx_offset_pop(); gfx_opacity_pop(); }
     for (int i = NAV_DISC; i <= NAV_IPTV; i++) {
-      if (i != NAV_IPTV) continue; /* (the other tabs are hidden in this fork) */
+      if (i != NAV_IPTV && i != NAV_LIB) continue; /* (the other tabs are hidden in this fork) */
       int cur = chipCur(i), f = chipFocused(i); float x = topNav.chipX[i], w = topNav.chipW[i];
       int opening = i != NAV_HOME && opT < 0.999f; if (opening) { gfx_offset_push((1 - opT) * (hc - (x + w / 2)), 0); gfx_opacity_push(opT); } /* (from under Home) */
       float ek0 = topnav_editk < 0 ? 0 : topnav_editk > 1 ? 1 : topnav_editk; if (ek0 > 0.001f) { gfx_offset_push(0, -12 * ek0); gfx_opacity_push(1 - ek0); } /* (Edit Home: the tabs' words make way) */

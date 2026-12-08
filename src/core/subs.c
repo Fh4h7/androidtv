@@ -182,8 +182,18 @@ static pthread_mutex_t jmu = PTHREAD_MUTEX_INITIALIZER; static SubJob *jdone;
 static char *jScript; /* the SubStation file being answered, whole, while its callback runs */
 static void job_finish(SubJob *j) { pthread_mutex_lock(&jmu); j->next = jdone; jdone = j; pthread_mutex_unlock(&jmu); }
 static void list_parse(SubJob *j);
+/* a subtitle file on this device (file://...): read straight from disk */
+static unsigned char *local_read(const char *url, size_t *len, int *status) {
+  char path[1024]; size_t o = 0; const char *u = url + 7;
+  for (; *u && o + 1 < sizeof path; u++) { if (*u == '%' && u[1] && u[2]) { char h[3] = { u[1], u[2], 0 }; path[o++] = (char)strtol(h, NULL, 16); u += 2; } else path[o++] = *u; }
+  path[o] = 0; *status = 0; *len = 0;
+  FILE *f = fopen(path, "rb"); if (!f) return NULL;
+  fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET);
+  if (n <= 0 || n > 8 * 1024 * 1024) { fclose(f); return NULL; }
+  unsigned char *b = malloc((size_t)n + 1); if (!b) { fclose(f); return NULL; }
+  size_t got = fread(b, 1, (size_t)n, f); fclose(f); b[got] = 0; *len = got; *status = 200; return b; }
 static void *job_main(void *a) { plat_thread_background(5);
-  SubJob *j = a; j->body = net_fetch_sync(j->url, &j->len, &j->status, 20000); /* one addon's limit: the others never wait for it */
+  SubJob *j = a; j->body = !strncmp(j->url, "file://", 7) ? local_read(j->url, &j->len, &j->status) : net_fetch_sync(j->url, &j->len, &j->status, 20000); /* one addon's limit: the others never wait for it */
   if (j->os) {} /* read on the main thread (on_list) */
   else if (j->list) list_parse(j);
   else if (j->body) { char *t = body_text(j->body, j->len, j->lang[0] ? j->lang : NULL); free(j->body); j->body = NULL;

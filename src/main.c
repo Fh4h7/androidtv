@@ -2,6 +2,7 @@
 #include "core/iptv.h"
 #include "screens/iptv.h"
 #include "screens/iptvtab.h"
+#include "screens/files.h"
 #include <stdint.h>
 #include <math.h>
 /* Stremio Origin, native. The window, the GL context, the frame loop; everything else is in
@@ -401,6 +402,7 @@ int main(int argc, char **argv) {
   if (getenv("SB_SUPCARD_FIT")) { extern int supportcard_fit_check(const char *assetDir); int bad = supportcard_fit_check(plat_asset_dir()); return bad ? 2 : 0; } /* (development / test: the support card's words in every language against the card) */
   text_set_rtl(i18n_rtl()); icon_init(plat_asset_dir()); sb_init(); { extern void taste_init(void); taste_init(); } /* (Taste: after the store and the profiles) */
   crashrep_stage("account"); app_init(); player_init(); crashrep_stage("frame");
+  app_register(SCR_FILES, &filesScreen);
   app_register(SCR_LOGIN, &loginScreen); app_register(SCR_HOME, &homeScreen); app_register(SCR_DISC, &discScreen); app_register(SCR_LIB, &libScreen);
   app_register(SCR_DETAIL, &detailScreen); app_register(SCR_SIM, &simScreen); app_register(SCR_SEARCH, &searchScreen); app_register(SCR_SET, &setScreen); app_register(SCR_IPTV, &iptvScreen); app_register(SCR_IPTVTAB, &iptvTabScreen); app_card_menu_hook = cwmenu_show;
   iptv_boot(); /* (the IPTV account's addon and the commentary settings) */

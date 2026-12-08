@@ -143,6 +143,17 @@ public class MainActivity extends SDLActivity {
     @Override
     protected void onResume() { super.onResume(); inFront = true; installLeaveBack(); long at = installAskedAt; if (at > 0 && System.currentTimeMillis() - at > 1000) { installAskedAt = 0; updFail("The update was not installed"); } }
     private static volatile long installAskedAt;
+    /* Local files screen: sends the viewer to the system's "All files access" page for this app */
+    public static void filesAsk(int v) {
+        final MainActivity a = self; if (a == null) return;
+        a.runOnUiThread(() -> {
+            android.content.Intent[] tries = {
+                new android.content.Intent("android.settings.MANAGE_APP_ALL_FILES_ACCESS_PERMISSION", Uri.parse("package:" + a.getPackageName())),
+                new android.content.Intent("android.settings.MANAGE_ALL_FILES_ACCESS_PERMISSION"),
+                new android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + a.getPackageName())) };
+            for (android.content.Intent i : tries) { try { a.startActivity(i); return; } catch (Throwable e) { } }
+        });
+    }
 
     /* ---- what the app takes once a frame (src/platform/androidtv: plat_luna_pump): 0 the update's answers, 1 a link the
        app was opened with, 2 a memory warning, 3 the launch's parameters as LG gives them ({"cast":1}) ---- */

@@ -35,7 +35,7 @@ static char *buf_of(int r, size_t *cap) {
   switch (r) { case R_SERVER: *cap = sizeof S.server; return S.server; case R_USER: *cap = sizeof S.user; return S.user; case R_PASS: *cap = sizeof S.pass; return S.pass;
     case R_LIST: *cap = sizeof S.list; return S.list; case R_FIND: *cap = sizeof S.find; return S.find; default: *cap = 0; return NULL; } }
 static int is_text(int r) { return r == R_SERVER || r == R_USER || r == R_PASS || r == R_LIST || r == R_FIND; }
-static int visible(int r) { if (r == R_NMOVIE || r == R_NSERIES) return 0; /* (films and series are not offered in this fork) */ if (r == R_FORGET || r == R_NLIVE) return iptv_configured(); if (IS_LI(r)) return r - R_LI0 < iptv_lists_n(); if (r == R_FIND || r == R_PICK) return iptv_list_n() > 0 || store_get("commUrl", "")[0]; return 1; }
+static int visible(int r) { if (r == R_PICK || r == R_SHIFT) return 0; if (r == R_NMOVIE || r == R_NSERIES) return 0; /* (films and series are not offered in this fork) */ if (r == R_FORGET || r == R_NLIVE) return iptv_configured(); if (IS_LI(r)) return r - R_LI0 < iptv_lists_n(); if (r == R_FIND || r == R_PICK) return iptv_list_n() > 0 || store_get("commUrl", "")[0]; return 1; }
 static int num(const char *k, int def) { const char *v = store_get(k, ""); return v[0] ? atoi(v) : def; }
 static void put_num(const char *k, int v) { char b[16]; snprintf(b, sizeof b, "%d", v); store_set(k, b); }
 

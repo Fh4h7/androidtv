@@ -1,3 +1,4 @@
+#include <sys/stat.h>
 #include "platform/plat.h"
 #include "core/net.h"
 #include "core/update.h"
@@ -209,7 +210,7 @@ static void perform(Req *r) {
   if (hs) f_easy_setopt(c, CURLOPT_HTTPHEADER, hs);
   CURLcode rc = f_easy_perform(c);
   long code = 0; f_easy_getinfo(c, CURLINFO_RESPONSE_CODE, &code);
-  r->status = rc == CURLE_OK ? (int)code : 0; log_fail(rc, r->url);
+  r->status = rc == CURLE_OK ? (int)code : 0; if (rc == CURLE_OK && code == 0 && !strncmp(r->url, "file://", 7)) r->status = 200; log_fail(rc, r->url);
   if (r->size) { char t[32]; int k = snprintf(t, sizeof t, "%.0f", r->total > 0 ? r->total : 0); free(r->body); r->body = (unsigned char *)strdup(t); r->len = (size_t)k; r->status = (int)code; } /* the server's answer even without a size (a 404 says why a film will not play); 0 = no answer */
   thread_handle_done(c, keep); if (hs) f_slist_free_all(hs); if (pin) f_slist_free_all(pin);
 }
@@ -503,7 +504,8 @@ static int range_once(NetRange *h, const char *url, long long start, long len, u
   if (caPath[0]) f_easy_setopt(c, CURLOPT_CAINFO, caPath); tls_prefs(c);
   CURLcode rc = f_easy_perform(c); if (pin) { f_easy_setopt(c, CURLOPT_RESOLVE, (struct curl_slist *)NULL); f_slist_free_all(pin); } /* (a kept-alive handle: no list left behind it) */ log_fail(rc, url);
   if (httpStatus) *httpStatus = r.status;
-  if (total) *total = r.total;
+if (!strncmp(url, "file://", 7) && r.total <= 0) { char pth[1024]; size_t o = 0; const char *u = url + 7; for (; *u && o + 1 < sizeof pth; u++) { if (*u == '%' && u[1] && u[2]) { char hx[3] = { u[1], u[2], 0 }; pth[o++] = (char)strtol(hx, NULL, 16); u += 2; } else pth[o++] = *u; } pth[o] = 0; struct stat sb; if (!stat(pth, &sb)) r.total = (long long)sb.st_size; } /* (a file on this device: its size from the disk, there is no header) */
+    if (total) *total = r.total;
   if (r.norange) { free(r.buf); return NR_NORANGE; }
   if (r.got > 0 && r.status == 0 && !strncmp(url, "file://", 7)) r.status = 206; /* (a file on the phone: no status, its range read as asked) */
   if (r.got > 0 && (r.status == 200 || r.status == 206)) { *out = r.buf; *got = r.got; return NR_OK; } /* full, or a server that cut the response: what came */
