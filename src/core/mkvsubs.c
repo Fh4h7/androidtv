@@ -859,7 +859,7 @@ static void *session_main(void *arg) { plat_thread_background(5);
   int any = 0;
   lock(s);
   int local = !strncmp(s->url, "file://", 7) || s->keysOnly; /* (keysOnly: another copy of the film, read for its keyframes alone) */ /* (a file on the phone, a download: its index and chapters only; its subtitles stay the player's own, as before) */
-  for (int k = 0; k < s->info.ntr; k++) { Track *t = &s->info.tr[k]; if (local || t->type != 17 || !t->kind || s->nts >= 64) continue; if (t->kind != 3 || mkvWantPics) any = 1; /* (picture tracks alone: read only where they may be drawn here; else as before, the TV's) */
+  for (int k = 0; k < s->info.ntr; k++) { Track *t = &s->info.tr[k]; if (s->keysOnly || t->type != 17 || !t->kind || s->nts >= 64) continue;   /* (a file on this device: its subtitles are read here too, the TV does not show them) */ if (t->kind != 3 || mkvWantPics) any = 1; /* (picture tracks alone: read only where they may be drawn here; else as before, the TV's) */
     TState *x = &s->ts[s->nts++]; memset(x, 0, sizeof *x); x->tr = t; if (t->kind == 3) { x->rawOn = 1; raw_fit(x); } if (t->kind == 2) { x->hdr = malloc(sizeof *x->hdr); parse_ass_header(x->hdr, (const char *)t->priv); x->rawOn = keepRaw; } } /* (a SubStation track's events kept as they are from the first: Plain and Styled switch both ways without a line read again) */
   if (s->wantN >= 0) { TState *w = ts_by_n(s, s->wantN); s->sel = w ? w->tr->num : -1; }
   s->listed = 1; /* the tracks can be listed and chosen now: their lines follow once the index is read */

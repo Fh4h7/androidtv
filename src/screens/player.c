@@ -622,9 +622,9 @@ static void set_emb_sub(int n) {
   if (pic && P.dts.conv && !ours) { toast(T("Couldn\xe2\x80\x99t load these subtitles"), 3000, NULL); return; } /* (converted here: that stream carries no subtitle track; what is on stays, untouched) */
   sync_stop(0); snprintf(P.curSub, sizeof P.curSub, "emb:%d", n); subs_free(P.cues, P.ncues); P.cues = NULL; P.ncues = 0; sub_begin();
   if (ours) { SL.mkv = 1; SL.tv = 0; P.txtAgain = 0; video_select_text(-1); mkv_select(mkv, n); fprintf(stderr, "[subs] chose embedded #%d (pictures): read from the file, drawn here\n", n); } /* (pics_sync opens the decoder) */
-  else if (P.mkvTracksOk && mkv && !pic) { SL.mkv = 1; video_select_text(-1); mkv_select(mkv, n); fprintf(stderr, "[subs] chose embedded #%d: read from the file\n", n); toast("DBG A: the app reads it", 3500, NULL); } /* shown once its lines are read */
+  else if (P.mkvTracksOk && mkv && !pic) { SL.mkv = 1; video_select_text(-1); mkv_select(mkv, n); fprintf(stderr, "[subs] chose embedded #%d: read from the file\n", n); } /* shown once its lines are read */
   else if (pic && !tv_has_text(n)) { if (mkv) mkv_select(mkv, -1); SL.wait = 0; SL.tv = 1; video_select_text(-1); P.txtAgain = n + 1; P.txtAgainAt = now_(); P.txtAgainAuto = inAuto; fprintf(stderr, "[subs] chose embedded #%d (pictures): the TV draws it once it lists it\n", n); } /* (never asked for before the TV lists it: a choice sooner can stall its pipeline, or be lost) */
-  else { if (pic && mkv) mkv_select(mkv, -1); SL.wait = 0; SL.tv = 1; video_select_text(n); fprintf(stderr, "[subs] chose embedded #%d: drawn by the TV%s\n", n, pic ? " (pictures)" : ""); { static char dbg[200]; snprintf(dbg, sizeof dbg, "DBG B: mkv=%s state=%d err=%s", mkv ? "yes" : "NULL", mkv ? mkv_state(mkv) : -9, mkv ? mkv_error(mkv) : "-"); toast(dbg, 6000, NULL); } }
+  else { if (pic && mkv) mkv_select(mkv, -1); SL.wait = 0; SL.tv = 1; video_select_text(n); fprintf(stderr, "[subs] chose embedded #%d: drawn by the TV%s\n", n, pic ? " (pictures)" : ""); }
   refresh_tray(4);
 }
 /* the reader's progress for the chosen embedded track, a few times a second: ready (the TV lets go if it was drawing
@@ -636,10 +636,10 @@ int player_sub_scope(void);
 static void sub_check(void) {
   if (!SL.mkv || strncmp(P.curSub, "emb:", 4) || now_() < SL.checkAt) return; SL.checkAt = now_() + .25;
   int n = atoi(P.curSub + 4), st = mkv_track_status(mkv, n), k = -1; for (int i = 0; i < P.nEmb; i++) if (P.emb[i].idx == n) k = i;
-  if (st > 0 && SL.wait) { SL.wait = 0; if (SL.tv && !SL.failed) { SL.tv = 0; video_select_text(-1); } if (!SL.ready) { fprintf(stderr, "[subs] embedded #%d ready in %.1f s\n", n, now_() - SL.at); toast("DBG C: lines are read", 3500, NULL); } SL.ready = 1; refresh_tray(4); }
+  if (st > 0 && SL.wait) { SL.wait = 0; if (SL.tv && !SL.failed) { SL.tv = 0; video_select_text(-1); } if (!SL.ready) { fprintf(stderr, "[subs] embedded #%d ready in %.1f s\n", n, now_() - SL.at); } SL.ready = 1; refresh_tray(4); }
   else if (!st && !SL.wait && !SL.failed) { SL.wait = 1; SL.waitAt = now_(); refresh_tray(4); } /* after a seek, or the reader fell behind: reading the new spot */
   else if (st < 0 && !SL.failed) { SL.failed = 1; SL.wait = 0;
-    if (tv_has_text(n)) { if (!SL.tv) video_select_text(n); SL.tv = 1; fprintf(stderr, "[subs] embedded #%d: the file can't be read here (%s): the TV draws it\n", n, mkv_error(mkv)); toast(mkv_error(mkv), 4000, NULL); }
+    if (tv_has_text(n)) { if (!SL.tv) video_select_text(n); SL.tv = 1; fprintf(stderr, "[subs] embedded #%d: the file can't be read here (%s): the TV draws it\n", n, mkv_error(mkv)); }
     else { fprintf(stderr, "[subs] embedded #%d: the file can't be read here (%s)\n", n, mkv_error(mkv)); toast(T("Subtitle extraction failed"), 3000, NULL); snprintf(P.curSub, sizeof P.curSub, "off"); mkv_select(mkv, -1); }
     refresh_tray(4); }
   else if (!st && SL.wait && !SL.tv && now_() - SL.waitAt > 6 && k >= 0 && embKind[k] == 1 && tv_has_text(n)) { SL.tv = 1; video_select_text(n); fprintf(stderr, "[subs] embedded #%d %s: the TV draws it meanwhile\n", n, SL.ready ? "fell behind the playhead (the server slow or busy)" : "still being read"); } /* (mid-film too: lines read fine for an hour, then a busy server held the reader back and they waited, loading, until it caught up) */

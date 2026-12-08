@@ -2,6 +2,7 @@
    Nothing here touches live TV. */
 #include "screens/files.h"
 #include "core/app.h"
+#include "core/store.h"
 #include "core/keys.h"
 #include "core/i18n.h"
 #include "core/hit.h"
@@ -63,8 +64,20 @@ static void f_ask(void) {
   atv_call_int("filesAsk", 0);
 #endif
   toast(T("Allow All files access for this app, then come back"), 4000, NULL); }
+static int recentView;   /* 1: the "Recently watched" list is showing */
+#define MAXR 12
+static void recent_add(const char *path) {   /* this file first, then the earlier ones (each once), kept in the app's own store */
+  char buf[MAXR * 770]; size_t o = (size_t)snprintf(buf, sizeof buf, "%s", path); int n = 1; const char *all = store_get("filesRecent", "");
+  for (const char *p = all; *p && n < MAXR; ) { size_t l = strcspn(p, "\n"); if (l && l < 768 && !(l == strlen(path) && !strncmp(p, path, l))) { o += (size_t)snprintf(buf + o, sizeof buf - o, "\n%.*s", (int)l, p); n++; } p += l; if (*p == '\n') p++; }
+  store_set("filesRecent", buf); }
+static void f_recent(void) {
+  FL.n = 0; FL.atRoot = 0; recentView = 1; snprintf(FL.cwd, sizeof FL.cwd, "%s", T("Recently watched"));
+  for (const char *p = store_get("filesRecent", ""); *p; ) { size_t l = strcspn(p, "\n");
+    if (l && l < 768) { char path[768]; memcpy(path, p, l); path[l] = 0; struct stat st; if (!stat(path, &st) && S_ISREG(st.st_mode)) { const char *sl = strrchr(path, '/'); f_add(sl ? sl + 1 : path, path, 0); } }
+    p += l; if (*p == '\n') p++; } }
 static void f_root(void) {
-  FL.n = 0; FL.atRoot = 1; FL.cwd[0] = 0;
+  FL.n = 0; FL.atRoot = 1; FL.cwd[0] = 0; recentView = 0;
+  if (store_get("filesRecent", "")[0]) f_add(T("Recently watched"), "", 3);
   add_vol(T("Internal storage"), "/storage/emulated/0");
   FILE *m = fopen("/proc/mounts", "r");
   if (m) { char l[1024];
@@ -113,14 +126,17 @@ static void f_play(const Ent *e) {
       u[i] = ub[i]; l[i] = lb[i]; }
     player_next_subs(u, l, FL.nsubs); }
   fprintf(stderr, "[files] play %s (%d subtitle files)\n", e->path, FL.nsubs);
-  app_play(&st, "movie", id, id, 1); }
+  recent_add(e->path);
+  app_play(&st, "movie", id, id, 0); }   /* (0: resumes from the saved place) */
 static void f_act(void) {
   if (FL.idx < 0 || FL.idx >= FL.n) return; Ent e = FL.e[FL.idx];
   if (e.dir == 2) { f_ask(); return; }
+  if (e.dir == 3) { if (FL.depth < 32) FL.stack[FL.depth++] = FL.idx; f_recent(); FL.idx = 0; tween_set(&FL.y, 0); f_paint(); return; }
   if (e.dir) { if (FL.depth < 32) FL.stack[FL.depth++] = FL.idx; f_dir(e.path); FL.idx = 0; tween_set(&FL.y, 0); f_paint(); }
   else f_play(&e); }
 static int f_up(void) {
   if (FL.atRoot) return 0;
+  if (recentView) { int back = FL.depth > 0 ? FL.stack[--FL.depth] : 0; f_root(); FL.idx = back < FL.n ? back : 0; tween_set(&FL.y, 0); f_paint(); return 1; }
   char p[768]; snprintf(p, sizeof p, "%s", FL.cwd); char *s = strrchr(p, '/');
   int restore = FL.depth > 0 ? FL.stack[--FL.depth] : 0;
   int top = !strcmp(FL.cwd, "/storage/emulated/0") || (!strncmp(FL.cwd, "/storage/", 9) && !strchr(FL.cwd + 9, '/'));
@@ -129,7 +145,7 @@ static int f_up(void) {
 
 static void enter(const void *p) {
   (void)p; if (!FL.e) FL.e = malloc(sizeof(Ent) * MAXE); if (!FL.e) return;
-  if (!FL.inited) { FL.inited = 1; f_root(); FL.idx = 0; } else { if (FL.atRoot) f_root(); else f_dir(FL.cwd); if (FL.idx >= FL.n) FL.idx = 0; }
+  if (!FL.inited) { FL.inited = 1; f_root(); FL.idx = 0; } else { if (FL.atRoot) f_root(); else if (recentView) f_recent(); else f_dir(FL.cwd); if (FL.idx >= FL.n) FL.idx = 0; }
   bg_clear(); tween_set(&FL.y, 0); f_paint(); }
 static int key(int k) {
   if (k == K_UP) { if (FL.idx > 0) { FL.idx--; sound_focus(); f_paint(); } else topnav_focus(); return 1; }
