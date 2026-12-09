@@ -26,7 +26,7 @@ final class DelayAudioProcessor extends BaseAudioProcessor {
     /* the next stream is not the last one: its time shift starts empty. Without this, the sound kept of the previous commentary (another
        commentator's channel) would come out after the shift, one stream after another. Applied at the next flush or sound, on the audio thread */
     void wipeHistory() { wipe = true; }
-    private void wipeNow() { wipe = false; gapPending = false; lastInAt = 0; if (configured) { line.configure(rate, channels, wantMs); appliedMs = wantMs; } }
+    private void wipeNow() { AutoSync.comm.reset(); wipe = false; gapPending = false; lastInAt = 0; if (configured) { line.configure(rate, channels, wantMs); appliedMs = wantMs; } }
 
     void setDelayMs(int ms) { wantMs = Math.max(0, Math.min(DelayLine.MAX_MS, ms)); }
 
@@ -46,11 +46,11 @@ final class DelayAudioProcessor extends BaseAudioProcessor {
             if (gap > 1500 && wantMs > 0) { int g = (int) Math.min(gap, (long) wantMs);   /* (more than the shift changes nothing: it is all silence by then) */ line.skipMs(g); MainActivity.log("[delay] the sound was away " + g + " ms: counted as silence, " + line.filledMs() / 1000 + " s kept"); } }
         lastInAt = now;
         if (in.length < n) { in = new byte[n]; out = new byte[n]; }
-        input.get(in, 0, n); line.process(in, 0, n, out, 0);
+        input.get(in, 0, n); AutoSync.comm.feed(in, 0, n, rate, channels); line.process(in, 0, n, out, 0);
         replaceOutputBuffer(n).put(out, 0, n).flip();
     }
     /* a flush (the player re-prepared, the stream came again): the sound kept stays, so the shift is not heard as that much silence all over
        again. It only notes that the stream may have been away; the next sound counts how long */
-    @Override protected void onFlush() { if (wipe) { wipeNow(); MainActivity.log("[delay] a new stream: the time shift starts empty"); return; } if (configured) gapPending = true; MainActivity.log("[delay] flush: " + line.filledMs() / 1000 + " s of sound kept"); }
-    @Override protected void onReset() { in = new byte[0]; out = new byte[0]; configured = false; }   /* (the player let go: the next stream starts with an empty history) */
+    @Override protected void onFlush() { AutoSync.comm.reset(); if (wipe) { wipeNow(); MainActivity.log("[delay] a new stream: the time shift starts empty"); return; } if (configured) gapPending = true; MainActivity.log("[delay] flush: " + line.filledMs() / 1000 + " s of sound kept"); }
+    @Override protected void onReset() { AutoSync.comm.reset(); in = new byte[0]; out = new byte[0]; configured = false; }   /* (the player let go: the next stream starts with an empty history) */
 }

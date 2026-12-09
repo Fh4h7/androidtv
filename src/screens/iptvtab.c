@@ -196,7 +196,9 @@ static void draw_card(const Item *it, float x, float y, int focus) {
     const char *src = it->logo[0] ? it->logo : it->poster; float s = 96;
     GLuint t = src[0] ? img_get_shaped(src, (int)s, (int)s, 10, 0) : 0; int failed = !t && (!src[0] || img_shaped_failed(src, (int)s, (int)s, 10, 0));
     if (!failed) ph_picture(t, x + (g->w - s) / 2, y + 18, s, s, 10, WHITE_A(255)); else card_standin(it, x + (g->w - s) / 2, y + 18, s, s, 10, 0, 0);
-    text_draw(it->name, x + g->w / 2, y + 18 + s + 14, 22, focus ? 700 : 500, WHITE_A(focus ? 255 : 217), 0, g->w - 24, ALIGN_CENTER);
+    { float nw = g->w - 24; uint32_t nc = WHITE_A(focus ? 255 : 217); int nwt = focus ? 700 : 500;
+      if (strlen(it->name) <= 16 || text_width(it->name, 22, nwt, 0) <= nw) text_draw(it->name, x + g->w / 2, y + 18 + s + 14, 22, nwt, nc, 0, nw, ALIGN_CENTER);
+      else text_draw_wrapped(it->name, x + g->w / 2, y + 18 + s + 8, nw, 2, 20, nwt, nc, 0, ALIGN_CENTER, 24); } /* (a long name: two lines, never cut) */
     return; }
   { const char *src = it->poster; int W = (int)g->w, H = (int)g->h; GLuint t = src[0] ? img_get_shaped(src, W, H, (int)r, 0) : 0;
     int failed = !t && (!src[0] || img_shaped_failed(src, W, H, (int)r, 0));

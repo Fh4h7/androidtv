@@ -76,3 +76,12 @@ int iptv_plat_pick_state(char *path, size_t cap) {
   else if (!strncmp(t, "err:", 4)) { r = -1; if (path && cap) snprintf(path, cap, "%s", t + 4); }
   else { r = 2; if (path && cap) snprintf(path, cap, "%s", t); }
   free(t); return r; }
+
+/* Auto-Sync: "state \t ms \t serial \t reason" */
+void iptv_plat_sync(int cmd) { JNIEnv *e = atv_env(); jmethodID m = atv_method(e, VP, "commentSync", "(I)V"); if (m) { (*e)->CallStaticVoidMethod(e, atv_class(e, VP), m, (jint)cmd); atv_check(e); } }
+int iptv_plat_sync_state(int *ms, int *serial, char *why, size_t cap) {
+  if (ms) *ms = 0; if (serial) *serial = 0; if (why && cap) why[0] = 0;
+  char *t = str_call("commentSyncState"); if (!t) return 0;
+  int st = 0, v = 0, s = 0; char r[40] = ""; sscanf(t, "%d\t%d\t%d\t%39[^\t\n]", &st, &v, &s, r);
+  if (ms) *ms = v; if (serial) *serial = s; if (why && cap) snprintf(why, cap, "%s", !strcmp(r, "-") ? "" : r);
+  free(t); return st; }

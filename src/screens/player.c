@@ -2801,7 +2801,7 @@ void player_tick(float dt) {
   hub_tick(dt);
   hand_tick(dt);
   subs_pump(); /* subtitle files and lists, fetched on their own threads */
-  if (!P.open) return; video_pump(); sync_tick();
+  if (!P.open) return; video_pump(); sync_tick(); { static double ssAt; if (now_() - ssAt > 0.5) { ssAt = now_(); iptv_sync_state(NULL, NULL, 0); } }
   css();
   Mo *mo[] = { &P.pgA, &P.pgY, &P.in, &P.artA, &P.ttlA, &P.ttlX, &P.ttlY, &P.barA, &P.barY, &P.btnA, &P.btnY, &P.topR, &P.topY, &P.dim, &P.dimT, &P.vig, &P.pzA, &P.bufA, &P.lnA, &P.pwA, &P.pwF, &P.skA, &P.skS, &P.knA,
     &P.prA, &P.prY, &P.prB, &P.subB, &P.ccS, &P.dlyA, &P.dlyR, &P.posA, &P.p2pA, &P.srcA, &P.focX, &P.focY, &P.focW, &P.focH, &P.focA, &P.tipA, &P.hvA, &P.tray.open, &P.tray.openA, &P.tray.rowX, &P.tray.tabsX, &P.tray.ringX, &P.tray.ringY, &P.tray.ringA, &RL.t };

@@ -1,0 +1,15 @@
+{
+  "Auto-Sync": "مزامنة تلقائية",
+  "Syncing… (analyzing streams)": "جارٍ المزامنة… (تحليل البثّين)",
+  "Synced": "تمت المزامنة",
+  "Failed, retry": "فشلت، أعد المحاولة",
+  "The channel's sound cannot be read (passed through)": "لا يمكن قراءة صوت القناة (يُمرَّر كما هو)",
+  "The commentary is not playing": "التعليق لا يعمل",
+  "No common sound found between the two streams": "لا يوجد صوت مشترك واضح بين البثّين",
+  "The measurements disagreed, try again": "القياسات غير متطابقة، أعد المحاولة",
+  "A stream is unstable, try again": "أحد البثّين غير مستقر، أعد المحاولة",
+  "The commentary is behind the picture: it cannot be delayed": "التعليق متأخر عن الصورة ولا يمكن تأخير الصورة",
+  "The shift is longer than the most allowed": "التأخير أكبر من الحد المسموح",
+  "A stream restarted while measuring": "أُعيد تشغيل أحد البثّين أثناء القياس",
+  "Not enough sound collected, try again": "لم يُجمع صوت كافٍ، أعد المحاولة"
+}

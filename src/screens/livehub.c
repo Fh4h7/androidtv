@@ -251,7 +251,9 @@ static void tile(const LiveCh *it, float x, float y, int f, float k, int playing
   if (playing) { gfx_rrect(x + TW - 46, y + TH - 34, 34, 24, 8, RGBA(12, 11, 17, 190)); eq_bars(x + TW - 40, y + TH - 30, 16, ACC2); }
   if (f) { gfx_ring_out(x, y, TW, TH, 18, 3, ACC2); float hp = H.inPlayer ? (H.okDown && !H.holdFired ? app_hold_k(H.okAt) : 0) : app_hold_progress(); if (hp > 0) hold_trace_draw(x, y, TW, TH, 18, ease_apply(EASE_IN_OUT, hp)); } /* (held: the line runs round it, as on Home) */
   gfx_scale_pop();
-  text_draw(it->name, x + 4, y + TH + 14 + 8 * k, 23, f ? 700 : 600, f ? WHITE_A(255) : WHITE_A(190), 0, TW - 8, ALIGN_LEFT);
+  { int nwt = f ? 700 : 600, npx = 23;
+    if (strlen(it->name) > 16) { float w0 = text_width(it->name, 23, nwt, 0); if (w0 > TW - 8) { npx = (int)(23.0f * (TW - 8) / w0); if (npx < 17) npx = 17; } } /* (a long name: a smaller font, whole) */
+    text_draw(it->name, x + 4, y + TH + 14 + 8 * k, npx, nwt, f ? WHITE_A(255) : WHITE_A(190), 0, TW - 8, ALIGN_LEFT); }
 }
 static void hub_draw_body(void);
 /* where "Live TV" was: the focused channel's state (live_mark) */

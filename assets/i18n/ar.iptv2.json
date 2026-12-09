@@ -19,5 +19,19 @@
   "Choosing a file is not available on this device": "اختيار الملف غير متاح على هذا الجهاز",
   "Search": "بحث",
   "Type a channel name": "اكتب اسم القناة",
-  "No channel matches your search.": "لا توجد قناة تطابق بحثك."
+  "No channel matches your search.": "لا توجد قناة تطابق بحثك.",
+  "Auto-Sync": "مزامنة تلقائية",
+  "Syncing…": "جارٍ المزامنة…",
+  "Synced": "تمت المزامنة",
+  "Retry": "إعادة المحاولة",
+  "No usable channel sound": "لا يوجد صوت قناة قابل للتحليل",
+  "No commentary sound yet": "لا يوجد صوت تعليق بعد",
+  "Not enough sound collected": "لم يُجمع صوت كافٍ",
+  "The stream timing is unstable": "توقيت البث غير مستقر",
+  "The commentary is behind the picture": "التعليق متأخر عن الصورة",
+  "The shift is longer than 2 minutes": "التأخير أكبر من دقيقتين",
+  "No clear match found": "لم يُعثر على تطابق واضح",
+  "The results disagree": "النتائج غير متطابقة",
+  "The stream restarted": "أُعيد تشغيل البث",
+  "Cancelled": "أُلغيت"
 }

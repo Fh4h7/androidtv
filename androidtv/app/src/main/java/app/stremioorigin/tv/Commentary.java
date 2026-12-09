@@ -171,12 +171,12 @@ final class Commentary {
             startPlay();
         });
     }
-    private static void stop() {
+    private static void stop() { AutoSync.cancel();
         state = 0; error = ""; gen++; readyAt = 0; playingUrl = ""; muted = false; delay.wipeHistory(); ui.removeCallbacks(graceStop);
         run(() -> { if (ap != null) { ap.stop(); ap.clearMediaItems(); } VideoPlane.applyVolume(); });
     }
     static void pause() { run(() -> { if (ap != null && state != 0) ap.pause(); }); }
     static void resume() { run(() -> { if (ap != null && state != 0 && wanted) ap.play(); }); }
     /* the app is not seen (or the player is let go): nothing keeps playing behind it */
-    static void release() { wanted = false; state = 0; gen++; playingUrl = ""; muted = false; delay.wipeHistory(); ui.removeCallbacks(graceStop); run(() -> { if (ap != null) { ap.release(); ap = null; } }); }
+    static void release() { AutoSync.cancel(); wanted = false; state = 0; gen++; playingUrl = ""; muted = false; delay.wipeHistory(); ui.removeCallbacks(graceStop); run(() -> { if (ap != null) { ap.release(); ap = null; } }); }
 }

@@ -103,7 +103,10 @@ public final class VideoPlane {
             .setAllowInvalidateSelectionsOnRendererCapabilitiesChange(true));   /* a receiver switched on mid-film: passthrough taken again */
         /* Settings › Audio › DTS sound: Auto = the box's decoders (or passthrough) first, FFmpeg after; Convert = FFmpeg first
            (always decoded in the app); Off = the box alone */
-        DefaultRenderersFactory rf = new DefaultRenderersFactory(a)
+        DefaultRenderersFactory rf = new DefaultRenderersFactory(a) {
+            @Override protected androidx.media3.exoplayer.audio.AudioSink buildAudioSink(android.content.Context c, boolean enableFloatOutput, boolean enableAudioTrackPlaybackParams) {
+                return new androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(c).setEnableFloatOutput(false).setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                    .setAudioProcessors(new androidx.media3.common.audio.AudioProcessor[] { new AutoSync.TapProcessor(AutoSync.chan) }).build(); } }
             .setExtensionRendererMode(dtsMode == 1 ? DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER : dtsMode == 2 ? DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF : DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
             .setEnableDecoderFallback(true);
         builtDts = dtsMode;
@@ -449,4 +452,6 @@ public final class VideoPlane {
     public static void listPick() { MainActivity.pickM3u(); }                       /* an M3U file from the device (the system's file picker) */
     public static String listPicked() { return Iptv.picked(); }                     /* the copy's path once a file is picked, "" until then; "err:..." if it could not be */
     public static String commentError() { return Commentary.error(); }
+    public static void commentSync(int cmd) { if (cmd == 0) AutoSync.start(); else AutoSync.cancel(); }   /* Auto-Sync: 0 start, 1 cancel */
+    public static String commentSyncState() { return AutoSync.stateLine(); }                             /* "state \t ms \t serial \t reason" */
 }

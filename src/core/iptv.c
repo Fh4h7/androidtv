@@ -28,6 +28,8 @@ __attribute__((weak)) void  iptv_plat_comment_attach(int live) { (void)live; }
 __attribute__((weak)) int   iptv_plat_comment_stat(int which) { (void)which; return 0; }
 __attribute__((weak)) void  iptv_plat_chan_mute(int on) { (void)on; }
 __attribute__((weak)) int   iptv_plat_chan_muted(void) { return 0; }
+__attribute__((weak)) void  iptv_plat_sync(int cmd) { (void)cmd; }
+__attribute__((weak)) int   iptv_plat_sync_state(int *ms, int *serial, char *why, size_t cap) { if (ms) *ms = 0; if (serial) *serial = 0; if (why && cap) why[0] = 0; return 0; }
 __attribute__((weak)) void  iptv_plat_pick(void) {}
 __attribute__((weak)) int   iptv_plat_pick_state(char *path, size_t cap) { if (path && cap) snprintf(path, cap, "%s", "Choosing a file is not available on this device"); return -1; }
 
@@ -192,7 +194,7 @@ int iptv_list_find(const char *needle, int from, int dir) {
 static int num(const char *key, int def, int lo, int hi) { int v = atoi(store_get(key, "")); if (!store_get(key, "")[0]) v = def; return v < lo ? lo : v > hi ? hi : v; }
 int iptv_comment_on(void) { return !strcmp(store_get("commOn", "false"), "true") && store_get("commUrl", "")[0]; }
 int iptv_comment_state(void) { return iptv_comment_on() ? iptv_plat_comment_state() : 0; }
-int iptv_comment_shift(void) { return num("commShift", 0, 0, 120000); }
+int iptv_comment_shift(void) { iptv_sync_state(NULL, NULL, 0); return num("commShift", 0, 0, 120000); }   /* (a finished Auto-Sync is kept first) */
 void iptv_comment_apply(void) {
   iptv_plat_comment_set(iptv_comment_on() ? store_get("commUrl", "") : "", iptv_comment_shift(), num("commOrig", 15, 0, 100), num("commVol", 100, 0, 100)); }
 void iptv_comment_toggle(void) { store_set("commOn", iptv_comment_on() ? "false" : "true"); iptv_comment_apply(); }
@@ -210,6 +212,13 @@ void iptv_comment_attach(void) { iptv_plat_comment_attach(1); }
 int iptv_comment_buffer_ms(void) { return iptv_plat_comment_stat(0); }
 int iptv_comment_fill_ms(void) { return iptv_plat_comment_stat(1); }
 int iptv_comment_target_ms(void) { return iptv_plat_comment_stat(2); }
+static int syncSerial;
+void iptv_sync_start(void) { iptv_plat_sync(0); }
+void iptv_sync_cancel(void) { iptv_plat_sync(1); }
+int iptv_sync_state(int *ms, char *why, size_t cap) {
+  int m = 0, ser = 0, st = iptv_plat_sync_state(&m, &ser, why, cap);
+  if (st == 2 && ser != syncSerial) { syncSerial = ser; char b[16]; snprintf(b, sizeof b, "%d", m); store_set("commShift", b); }
+  if (ms) *ms = m; return st; }
 void iptv_comment_nudge(int d) {
   iptv_comment_set_shift(iptv_comment_shift() + d); char m[96]; int ms = iptv_comment_shift();
   snprintf(m, sizeof m, "%s %d.%d s", T("Commentary shift"), ms / 1000, (ms % 1000) / 100); toast(m, 1400, "commshift");

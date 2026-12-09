@@ -57,6 +57,13 @@ int  iptv_comment_buffer_ms(void);              /* the commentary player's own b
 int  iptv_comment_fill_ms(void);                /* the sound the time shift holds in RAM now (ms) */
 int  iptv_comment_target_ms(void);              /* the most it holds at this shift (ms) */           /* the shift moved by deltaMs; a toast says where it is */
 
+/* ---- Auto-Sync: the shift found by listening to both streams ---- */
+void iptv_sync_start(void);                      /* measures (a thread; takes up to a minute or two while sound is collected) */
+void iptv_sync_cancel(void);
+int  iptv_sync_state(int *ms, char *why, size_t cap);   /* 0 idle, 1 syncing, 2 synced (ms), 3 failed (why: a short code); a result is kept as commShift once */
+void iptv_plat_sync(int cmd);
+int  iptv_plat_sync_state(int *ms, int *serial, char *why, size_t cap);
+
 /* ---- the platform (Android TV: iptv_atv.c; elsewhere these do nothing) ---- */
 int   iptv_plat_start(const char *server, const char *user, const char *pass, int hideAdult);  /* the addon's local port, 0 none */
 void  iptv_plat_stop(void);

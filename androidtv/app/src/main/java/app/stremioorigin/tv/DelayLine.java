@@ -34,7 +34,7 @@ final class DelayLine {
         else { ring = new byte[0];   /* (the old one let go first: the new one may need its room) */
             while (true) { try { ring = new byte[c]; break; } catch (OutOfMemoryError oom) { c = c / 2; c -= c % frameBytes; if (c < floor) { c = 0; break; } } }
             if (c == 0) ring = new byte[0]; }
-        shrunk = ring.length < full; total = 0; delayBytes = bytesFor(delayMs);
+        shrunk = ring.length < full; total = 0; delayBytes = bytesFor(delayMs); fadeLeft = 0;
     }
     /* the stream was away for ms (a reload, a reconnect): the time it was missing counts as silence, so what plays now is still
        what went in delayMs ago by the clock, not delayMs ago by the bytes. The sound kept stays */
@@ -47,7 +47,12 @@ final class DelayLine {
         total += b;
     }
     /* another shift: the sound kept stays, only the place it is read from moves */
-    void setDelayMs(int delayMs) { delayBytes = bytesFor(delayMs); }
+    private int fadeFromBytes, fadeLeft, fadeTotal;   /* a shift change is crossfaded (30 ms) from the old reading place to the new one */
+    void setDelayMs(int delayMs) {
+        int nb = bytesFor(delayMs); if (nb == delayBytes) return;
+        if (ring.length > 0 && total > 0) { fadeFromBytes = delayBytes; fadeTotal = fadeLeft = Math.max(2, (rate * 30 / 1000) * frameBytes); }
+        delayBytes = nb;
+    }
     boolean active() { return delayBytes > 0; }
     int filledMs() { return keptMs(); }   /* RAM panel: the sound kept now (ms) */
     int targetMs() { return (int) ((long) ring.length / frameBytes * 1000L / rate); }   /* RAM panel: the most it can keep (ms) */
@@ -67,6 +72,18 @@ final class DelayLine {
             ring[w] = in[off + i]; if (++w == cap) w = 0;       /* the new byte is kept, */
             if (i < silent) out[outOff + i] = 0;                /* and the one from delayBytes ago leaves (or silence, before there is one) */
             else { out[outOff + i] = ring[r]; if (++r == cap) r = 0; }
+        }
+        if (fadeLeft > 0) {   /* the first bytes after a change: the old place's sound fading out under the new one's */
+            long t0 = total; int m = Math.min(n, fadeLeft);
+            for (int i = 0; i + 1 < m; i += 2) {
+                long q = t0 + i - fadeFromBytes; int o = outOff + i;
+                int oldS = q < 0 ? 0 : (short) ((ring[(int) (q % cap) + 1] << 8) | (ring[(int) (q % cap)] & 0xff));
+                int newS = (short) ((out[o + 1] << 8) | (out[o] & 0xff));
+                float k = (float) (fadeTotal - fadeLeft + i) / fadeTotal;
+                int mix = Math.round(newS * k + oldS * (1 - k)); if (mix > 32767) mix = 32767; if (mix < -32768) mix = -32768;
+                out[o] = (byte) mix; out[o + 1] = (byte) (mix >> 8);
+            }
+            fadeLeft -= m;
         }
         total += n;
     }
