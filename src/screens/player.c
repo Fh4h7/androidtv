@@ -182,6 +182,8 @@ static struct {
 static MkvSession *mkv;            /* the subtitle reader of the stream playing (outside P: P starts over per source) */
 static unsigned p2pTok;
 static void close_player(int goNext, int goSim);
+static int live_title(void);
+static void load_live(const char *u) { video_load(u); if (live_title() && !P.isTrailer) video_set_live(1); } /* (a live channel is marked live at once, not only when its HLS playlist proves it: the commentary starts with it) */
 static int closeColl; static Item closeCollIt; /* closing for the next film of a collection: its page */
 static void show_osd(int keepFocus);
 static void paint_prompt(void);
@@ -245,7 +247,7 @@ static int live_reload(const char *why) {
   for (int i = 0; i < LIVE_RELOADS; i++) { if (now - liveRe[i] < 120) recent++; if (liveRe[i] < liveRe[old]) old = i; }
   if (recent >= LIVE_RELOADS) { fprintf(stderr, "[player] live: %s again, %d reloads in 2 min: giving up\n", why, recent); return 0; }
   liveRe[old] = now; fprintf(stderr, "[player] live: %s, back to its live edge (%d/%d)\n", why, recent + 1, LIVE_RELOADS);
-  iptv_comment_apply(); video_load(P.altTried && P.alt[0] ? P.alt : P.url); if (P.liveStream) video_set_live(1); P.errAt = 0;
+  iptv_comment_apply(); load_live(P.altTried && P.alt[0] ? P.alt : P.url); if (P.liveStream) video_set_live(1); P.errAt = 0;
   return 1;
 }
 static void live_probe(void) { if (!P.isHls || P.isTrailer) return; liveDepth = 0; snprintf(liveBase, sizeof liveBase, "%s", P.url); net_get(P.url, on_live_pl, (void *)(uintptr_t)++liveTok); }
@@ -1064,12 +1066,12 @@ static void dts_conv_tick(void) {
     if (!st) return;
     if (st < 0 && P.dts.dv && P.dts.copyA) { /* the picture only: the file as it is, nothing said */
       P.dts.conv = 0; P.dts.dv = 0; fprintf(stderr, "[dv] the converter can't take this file (%s): played as it is\n", why);
-      if (video_state() == VID_IDLE) { P.live = 0; P.liveT0 = 0; P.didResume = 0; video_load(play_url()); }
+      if (video_state() == VID_IDLE) { P.live = 0; P.liveT0 = 0; P.didResume = 0; load_live(play_url()); }
       return; }
     if (st < 0 && P.dts.dv) { /* the picture couldn't be converted: the sound alone */
       fprintf(stderr, "[dv] the converter can't take this picture (%s): the sound alone\n", why); P.dts.dv = 0; hls_conv_start(P.url, P.dts.convOrd, conv_flags(P.dts.convOrd)); return; }
     if (st < 0) { P.dts.conv = 0; P.dts.gaveUp = 1; fprintf(stderr, "[dts] conversion failed: %s\n", why); toast(T("This TV can’t play this video’s sound (DTS or TrueHD)"), 6000, NULL);
-      if (video_state() == VID_IDLE) { P.live = 0; P.liveT0 = 0; P.didResume = 0; video_load(play_url()); } /* the picture as before, without its sound */
+      if (video_state() == VID_IDLE) { P.live = 0; P.liveT0 = 0; P.didResume = 0; load_live(play_url()); } /* the picture as before, without its sound */
       return; }
     P.dts.conv = 2; P.dts.hevc = strstr(ci.vcodec, "hevc") != NULL; P.dts.convT0 = now_(); P.dts.okAt = 0;
     { const char *fc = strstr(ci.path, "E-AC3") || strstr(ci.path, "EAC3") ? "E-AC3" : strstr(ci.path, "AC3") ? "AC3" : strstr(ci.path, "AAC") ? "AAC" : ""; char chs[8] = ""; if (ci.outCh >= 3) snprintf(chs, sizeof chs, " %d.1", ci.outCh - 1); else if (ci.outCh > 0) snprintf(chs, sizeof chs, " %d.0", ci.outCh);
@@ -1079,7 +1081,7 @@ static void dts_conv_tick(void) {
     fprintf(stderr, "[dts] playing the converted stream (%s, %s; %s) from %.0f s\n", ci.indexed ? "segments" : "one stream", ci.vcodec, ci.path, at);
     crashrep_ctx("conv", "playing: %s, %s, %s, opened in %.1f s", ci.indexed ? "segments" : "one stream", ci.vcodec, ci.path, now_() - P.dts.convT0); ctx_playing_soon = 1;
     P.dts.dvSeen = 0; P.dts.dvAt = 0;
-    if (ci.indexed) video_load(url); else video_load_timed(url, ci.dur);
+    if (ci.indexed) load_live(url); else video_load_timed(url, ci.dur);
     return;
   }
   if (P.dts.conv == 2 && P.dts.hevc && best_learned("hlsHevcOk") < 0) { /* HEVC in local HLS: plays here or not, learned once */
@@ -1091,7 +1093,7 @@ static void dts_conv_tick(void) {
           if (P.dts.dv == 5 && !yes && P.dts.copyA) { /* profile 5 not shown as Dolby Vision: the file as it is again, as before, from here */
             fprintf(stderr, "[dv] profile 5 not shown as Dolby Vision here: the file as it is\n"); video_unload(); hls_conv_stop(); P.dts.dv = 0;
             double at = P.lastPos > 1 ? P.lastPos : P.dts.convAt; P.startAt = at > 1 ? at : P.startAt; P.live = 0; P.liveT0 = 0; P.didResume = 0; P.curAud = -1;
-            P.dts.conv = 0; video_load(play_url()); return; } } /* (profile 5 shown as anything but Dolby Vision, "none" too: converting brings nothing here) */
+            P.dts.conv = 0; load_live(play_url()); return; } } /* (profile 5 shown as anything but Dolby Vision, "none" too: converting brings nothing here) */
         else if (now_() - P.dts.dvAt >= 15) P.dts.dvSeen = 1; } } /* (this TV doesn't say) */
     else P.dts.dvAt = 0; }
 }
@@ -1105,7 +1107,7 @@ static void dts_conv_failed(const char *why) { /* the converted stream didn't pl
       if (!ahead) fprintf(stderr, "[dv] the source too slow: nothing learned about Dolby Vision here\n"); }
     hls_conv_stop(); P.dts.dv = 0;
     double at = P.lastPos > 1 ? P.lastPos : P.dts.convAt; P.startAt = at > 1 ? at : P.startAt; P.live = 0; P.liveT0 = 0; P.didResume = 0; P.curAud = -1;
-    if (P.dts.copyA) { P.dts.conv = 0; video_load(play_url()); return; }
+    if (P.dts.copyA) { P.dts.conv = 0; load_live(play_url()); return; }
     P.dts.conv = 1; P.dts.convAt = P.startAt; P.dts.convT0 = now_(); hls_conv_start(P.url, P.dts.convOrd, conv_flags(P.dts.convOrd));
     fprintf(stderr, "[dts] the sound alone converted from %.0f s\n", P.startAt); return; }
   /* "HEVC from the local stream doesn't play on this TV" is learned only when the converter kept ahead of real time and
@@ -2014,7 +2016,12 @@ static void cm_open(void) {
 static void cm_close(void) { CM.open = 0; CM.t1 = now_(); }
 static const int CM_STEP[6] = { -5000, -1000, -500, 500, 1000, 5000 };
 static const int CM_STEP_MINI[4] = { -1000, -500, 500, 1000 }; /* the small card's four steps */
+static void cm_sync_act(void) {   /* Auto-Sync: OK starts it, or cancels it while it runs; after a failure, OK tries again */
+  if (iptv_sync_state(NULL, NULL, 0) == 1) { iptv_sync_cancel(); return; }
+  if (!iptv_comment_on()) { toast(T("Pick a commentary stream first"), 2200, NULL); return; }
+  iptv_sync_start(); }
 static void cm_ok(void) {
+  if (CM.zone == 3) { cm_sync_act(); return; }
   if (CM.zone == 0) iptv_comment_set_shift(iptv_comment_shift() + (CM.mini ? CM_STEP_MINI[CM.c] : CM_STEP[CM.c]));
   else if (CM.zone == 1) {
     if (CM.mini) { if (CM.c == 0) iptv_comment_mute_toggle(); else if (CM.c == 1) cm_set_mini(0, 1); else cm_close(); }
@@ -2025,11 +2032,11 @@ static void cm_key(int k) {
   if (k == K_BACK) { cm_close(); return; }
   if (k == K_YELLOW) { cm_set_mini(!CM.mini, 1); return; } /* the yellow key: small <-> full, from anywhere in the card */
   int keyCap = (CM.mini ? CM_KEYS_MINI : CM_KEYS_FULL) - 1; /* the last key of the keys row (the steps row: 4 keys on the small card, 6 on the full) */
-  if (k == K_LEFT || k == K_RIGHT) { int d = k == K_RIGHT ? 1 : -1, mx = CM.zone == 0 ? (CM.mini ? 3 : 5) : keyCap;
+  if (k == K_LEFT || k == K_RIGHT) { int d = k == K_RIGHT ? 1 : -1, mx = CM.zone == 3 ? 0 : CM.zone == 0 ? (CM.mini ? 3 : 5) : keyCap;
     if (CM.zone == 2) nudge_start(&P.nudge, k); else if (CM.c + d < 0 || CM.c + d > mx) nudge_start(&P.nudge, k); else CM.c += d; }
   else if (k == K_UP) { if (CM.zone == 2) { if (CM.row > 0) CM.row--; else { CM.zone = 1; if (CM.c > keyCap) CM.c = keyCap; } }
-    else if (CM.zone == 1) { CM.zone = 0; if (CM.mini) CM.c = CM.c == 0 ? 0 : CM.c == 1 ? 1 : 3; } else nudge_start(&P.nudge, k); }
-  else if (k == K_DOWN) { if (CM.zone == 0) { CM.zone = 1; if (CM.mini) CM.c = CM.c <= 1 ? 0 : CM.c == 2 ? 1 : 2; else if (CM.c > keyCap) CM.c = keyCap; }
+    else if (CM.zone == 1) { CM.zone = 3; CM.c = 0; } else if (CM.zone == 3) { CM.zone = 0; CM.c = CM.mini ? 1 : 2; } else nudge_start(&P.nudge, k); }
+  else if (k == K_DOWN) { if (CM.zone == 0) { CM.zone = 3; CM.c = 0; } else if (CM.zone == 3) { CM.zone = 1; CM.c = 0; }
     else if (CM.zone == 1) { if (CM.mini) nudge_start(&P.nudge, k); else CM.zone = 2; } else if (CM.row < n - 1) CM.row++; else nudge_start(&P.nudge, k); }
   else if (k == K_OK) cm_ok();
 }
@@ -2221,7 +2228,7 @@ static void dts_defer_tick(void) {
     if (*want) for (int i = 0; i < m; i++) if (lang_match(ma[i].lang, want)) { ord = i; break; }
     if (dts_convert(ord, "known before loading")) return; }
   if (listed && dv7_convert("known before loading")) return;
-  video_load(play_url());
+  load_live(play_url());
 }
 static void start_video(void) {
   P.vidAt = now_(); P.started = 1; P.isTrailer = !strcmp(P.type, "other"); P.isHls = strstr(P.url, ".m3u8") != NULL;
@@ -2230,7 +2237,7 @@ static void start_video(void) {
   best_caps_probe(NULL, NULL); /* (once: kept) */
   video_start_silent(pw_wanted()); /* (to be held for its previews: it loads silent) */
   if (P.adopt) { fprintf(stderr, "[player] taking the preview's playback as it plays%s\n", adoptFull ? " (full screen already)" : ""); P.liveT0 = now_(); P.steadyAt = now_() - 1; growPending = !adoptFull; growAt = 0; planeAt = 0; memcpy(planeSent, growR, sizeof planeSent); } if (P.adopt && live_title()) iptv_comment_attach(); /* (a channel taken over from a preview is not loaded again: the commentary is told here) */ /* (it grows once the page under it is pictured) */ /* (already loaded and running) */
-  else if (dts_defer_wanted() || dv7_defer_wanted()) P.dts.deferUntil = now_() + 4; else video_load(play_url());
+  else if (dts_defer_wanted() || dv7_defer_wanted()) P.dts.deferUntil = now_() + 4; else load_live(play_url());
   P.ps.on = ps_wanted(); P.ps.v = 0; P.ps.t0 = now_(); sp_verify_reset();
   if (P.ps.on) { double fs = P.st.size > 0 ? P.st.size : P.size; ps_want(P.type, P.id, P.vid, best_dur(P.meta, P.type), P.url, fs); ps_hold(1); fprintf(stderr, "[player] its seek previews from a copy 2.5x lighter if one proves the same cut (the film %.1f GB%s)\n", fs / 1e9, film_heavy() ? ", heavy" : ""); } else ps_cancel(); /* (a light film: its own keyframes; a copy made ahead stops, never beside it) */
   P.pw.on = pw_wanted(); P.pw.held = 0; P.pw.t0 = now_(); P.pw.target = pw_target(); P.pw.eta = 0; P.pw.shown = 0; P.pw.etaShown = 0; P.pw.lastF = -1; P.pw.made = 0; P.pw.slips = 0; P.pw.holdT = 0; P.pw.gainAt = now_(); if (P.pw.on) fprintf(stderr, "[player] previews first: waiting for %d %% of them, the film loading meanwhile (OK plays at once)\n", P.pw.target);
@@ -2833,10 +2840,10 @@ void player_tick(float dt) {
   if (P.dts.conv == 2 && !P.failed && (vs == VID_ERROR || (!video_live() && now_() - P.dts.convT0 > 25))) { dts_conv_failed(vs == VID_ERROR ? video_error() : "no picture after 25 s"); return; }
   if (P.dts.deferUntil) dts_defer_tick();
   if (vs == VID_ERROR && !P.failed && P.started && P.isP2p && !P.p2pRetried && p2p_moved_recently()) { /* the torrent's storage moved (a USB drive pulled out): the same stream once more, same moment */
-    P.p2pRetried = 1; P.startAt = P.lastPos > 0 ? P.lastPos : 0; P.didResume = 0; P.live = 0; fprintf(stderr, "[player] stream error after the torrent storage moved: again at %.0f s\n", P.startAt); video_load(P.url); tv_text_again(); vs = video_state(); }
+    P.p2pRetried = 1; P.startAt = P.lastPos > 0 ? P.lastPos : 0; P.didResume = 0; P.live = 0; fprintf(stderr, "[player] stream error after the torrent storage moved: again at %.0f s\n", P.startAt); load_live(P.url); tv_text_again(); vs = video_state(); }
   if (vs == VID_ERROR && !P.failed && P.started && live_reload("stream error")) vs = video_state();
-  if (vs == VID_ERROR && !P.failed && P.started && P.relay[0] && !P.relayOff) { P.relayOff = 1; hproxy_tap_off(P.relay); fprintf(stderr, "[player] error through the relay: the file straight\n"); video_load(P.url); tv_text_again(); vs = video_state(); } /* (as before the relay) */
-  if (vs == VID_ERROR && !P.failed && P.started) { if (P.alt[0] && !P.altTried) { P.altTried = 1; fprintf(stderr, "[player] error, the fallback URL\n"); video_load(P.alt); tv_text_again(); } else { if (!P.errAt) P.errAt = now_(); if (!P.sizeTok || P.sizeAns || now_() - P.errAt > 4) fail(fail_reason()); } } /* the first URL failed: the same file the other way; the reason waits for the server's answer (4 s at most) */
+  if (vs == VID_ERROR && !P.failed && P.started && P.relay[0] && !P.relayOff) { P.relayOff = 1; hproxy_tap_off(P.relay); fprintf(stderr, "[player] error through the relay: the file straight\n"); load_live(P.url); tv_text_again(); vs = video_state(); } /* (as before the relay) */
+  if (vs == VID_ERROR && !P.failed && P.started) { if (P.alt[0] && !P.altTried) { P.altTried = 1; fprintf(stderr, "[player] error, the fallback URL\n"); load_live(P.alt); tv_text_again(); } else { if (!P.errAt) P.errAt = now_(); if (!P.sizeTok || P.sizeAns || now_() - P.errAt > 4) fail(fail_reason()); } } /* the first URL failed: the same file the other way; the reason waits for the server's answer (4 s at most) */
   /* a channel that loaded and shows no picture 12 s on (it answers, then nothing: a dead origin behind a CDN, a key
      refused, a playlist that never moves): its next stream, as an error would; the preview gives up the same way */
   if (live_title() && !P.isTrailer && P.started && !P.live && !P.failed && P.vidAt && !video_live() && now_() - P.vidAt > 12) { P.vidAt = 0; fail(T("This channel isn't broadcasting right now")); }
@@ -4087,12 +4094,25 @@ static void dly_draw(void) {
 static void cm_btn(float x, float y, float w, float h, const char *t, int focus, int px) {
   if (focus) lglass_accent(x, y, w, h, 22, 1); else gfx_rrect(x, y, w, h, 22, WHITE_A(22));
   text_draw(t, x + w / 2, y + h / 2 - text_line_height(px) / 2.0f, px, 700, focus ? ACC_FG : WHITE_A(240), 0, w - 16, ALIGN_CENTER); }
+static const char *cm_why(const char *w) {
+  static const struct { const char *k, *t; } M[] = { { "nochan", "No usable channel sound" }, { "nocomm", "No commentary sound yet" }, { "timeout", "Not enough sound collected" },
+    { "unstable", "The stream timing is unstable" }, { "behind", "The commentary is behind the picture" }, { "toolong", "The shift is longer than 2 minutes" },
+    { "weak", "No clear match found" }, { "inconsistent", "The results disagree" }, { "interrupted", "The stream restarted" }, { "cancelled", "Cancelled" } };
+  for (size_t i = 0; i < sizeof M / sizeof M[0]; i++) if (!strcmp(w, M[i].k)) return M[i].t;
+  return "No clear match found"; }
+static void cm_sync_btn(float x, float y, float w, float h) {   /* Idle / Syncing... / Synced (+X.Xs) / Retry (why) */
+  int ms = 0, px = 24; char why[40] = "", lb[160]; int st = iptv_sync_state(&ms, why, sizeof why);
+  if (st == 1) snprintf(lb, sizeof lb, "%s", T("Syncing\xe2\x80\xa6"));
+  else if (st == 2) snprintf(lb, sizeof lb, "%s (+%d.%d %s)", T("Synced"), ms / 1000, (ms % 1000) / 100, T("s"));
+  else if (st == 3) { snprintf(lb, sizeof lb, "%s (%s)", T("Retry"), T(cm_why(why))); px = 20; }
+  else snprintf(lb, sizeof lb, "%s", T("Auto-Sync"));
+  cm_btn(x, y, w, h, lb, CM.open && CM.zone == 3, px); }
 static void cm_draw(void) {
   float a; { double t = now_(); if (CM.open) { a = (float)((t - CM.t0) / 0.25); a = ease_apply(EASE_OUT, a > 1 ? 1 : a); } else { a = 1 - (float)((t - CM.t1) / 0.2); if (a < 0) a = 0; } }
   if (a <= 0.004f) return;
   if (!iptv_list_n()) iptv_list_state(NULL, 0); /* (the list still on its way: taken in when it is here) */
   { float want = CM.mini ? 0.0f : 1.0f, dt = app_dt(); if (dt > 0.05f) dt = 0.05f; CM.mk += (want - CM.mk) * fminf(1, dt * 14); if (fabsf(want - CM.mk) < 0.003f) CM.mk = want; } /* the card's size glides between small and full */
-  int rtl = app_rtl(); const float GAP = 12, Y = 60, WF = 780, HF = SB_H - 120, WM = 540, HM = 366;
+  int rtl = app_rtl(); const float GAP = 12, Y = 60, WF = 780, HF = SB_H - 120, WM = 540, HM = 450;
   const float W = CM.mini ? WM : WF, H = CM.mini ? HM : HF; /* what is laid out: the size the card is going to */
   const float FW = WM + (WF - WM) * CM.mk, FH = HM + (HF - HM) * CM.mk; /* the card's own size now */
   float X = rtl ? SB_W - 60 - W : 60, FX = rtl ? SB_W - 60 - FW : 60, off = (rtl ? 1 : -1) * 40 * (1 - a);
@@ -4107,6 +4127,7 @@ static void cm_draw(void) {
     text_draw(T("Commentary delay"), X + W / 2, y, 22, 600, WHITE_A(160), 0.3f, pw, ALIGN_CENTER); y += 36;
     { static const char *LM[4] = { "\xe2\x88\x92" "1", "\xe2\x88\x92\xc2\xbd", "+\xc2\xbd", "+1" }; float bw = (pw - GAP * 3) / 4, bh = 76;
       for (int i = 0; i < 4; i++) cm_btn(px + i * (bw + GAP), y, bw, bh, LM[i], CM.open && CM.zone == 0 && CM.c == i, 30); y += bh + GAP; }
+    cm_sync_btn(px, y, pw, 72); y += 72 + GAP;
     { float bh = 72, w0 = (pw - GAP * 2) * 0.40f, w1 = (pw - GAP * 2) * 0.30f;
       cm_btn(px, y, w0, bh, iptv_comment_muted() ? T("Sound: off") : T("Sound: on"), CM.open && CM.zone == 1 && CM.c == 0, 24);
       cm_btn(px + w0 + GAP, y, w1, bh, T("Expand"), CM.open && CM.zone == 1 && CM.c == 1, 24);
@@ -4130,6 +4151,7 @@ static void cm_draw(void) {
     y += ph + 12; }
   { static const char *L[6] = { "\xe2\x88\x92" "5", "\xe2\x88\x92" "1", "\xe2\x88\x92\xc2\xbd", "+\xc2\xbd", "+1", "+5" }; float bw = (pw - GAP * 5) / 6, bh = 76;
     for (int i = 0; i < 6; i++) cm_btn(px + i * (bw + GAP), y, bw, bh, L[i], CM.open && CM.zone == 0 && CM.c == i, 30); y += bh + GAP; }
+  cm_sync_btn(px, y, pw, 72); y += 72 + GAP;
   { float bh = 72, rw = pw - GAP * 3, w0 = rw * 0.36f, w1 = rw * 0.16f, w2 = rw * 0.26f, w3 = rw * 0.22f; /* channel sound, reset, minimize, close */
     cm_btn(px, y, w0, bh, iptv_comment_muted() ? T("Channel sound: off") : T("Channel sound: on"), CM.open && CM.zone == 1 && CM.c == 0, 22);
     cm_btn(px + w0 + GAP, y, w1, bh, T("Reset"), CM.open && CM.zone == 1 && CM.c == 1, 22);
