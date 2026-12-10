@@ -15,7 +15,7 @@ import java.util.zip.GZIPInputStream;
    user name, a password or a stream address in it. */
 final class XtreamClient {
     final String base, user, pass;   /* base: "http://host:port", no slash at its end */
-    String ext = "ts";               /* what a live stream address ends in: "ts" (the fast start) or "m3u8" (HLS) */
+    String ext = "m3u8";               /* what a live stream address ends in: "ts" (the fast start) or "m3u8" (HLS) */
     String status = "", expires = "", maxConn = "";
 
     XtreamClient(String server, String user, String pass) { this.base = normalizeBase(server); this.user = user == null ? "" : user.trim(); this.pass = pass == null ? "" : pass.trim(); }
@@ -65,7 +65,7 @@ final class XtreamClient {
             /* "ts" first (a live channel plays as soon as its first picture arrives; HLS first means a whole segment, often 10 s of
                a 4K channel, downloaded before anything shows); HLS stays as the second address (XtreamAddon offers both: the app
                goes to the next when one fails) and is the first only for a panel that does not list "ts" */
-            ext = fm.isEmpty() || fm.contains("ts") ? "ts" : "m3u8";
+            ext = fm.isEmpty() || fm.contains("m3u8") ? "m3u8" : fm.contains("ts") ? "ts" : "m3u8";
             return "";
         } catch (org.json.JSONException e) { return "This is not an Xtream server"; }
         catch (Exception e) { return "No connection to the server"; }
